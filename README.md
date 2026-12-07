@@ -217,3 +217,12 @@ für eine bessere AR-Ansicht auf Apple-Geräten). Die Ansicht ist drehbar/zoomba
 In der Artikelliste zeigt 🧊, dass ein Modell da ist; im Filterlager erscheint das Modell des Artikels mit gleicher Nummer.
 Die Dateien liegen in `./daten/modelle/` (gehören also mit zum Backup), max. 100 MB je Datei. Der Viewer (`static/model-viewer.min.js`,
 Google model-viewer 4.4, BSD-Lizenz) liegt lokal bei – es wird nichts aus dem Internet nachgeladen.
+
+## UVV-Prüfung (Prüfliste am Handy)
+Menü **UVV** oder in der Fahrzeugmaske Abschnitt „UVV-Prüfungen“ → „📋 UVV-Prüfung durchführen“. Die Prüfliste (Bagger/Minibagger,
+angelehnt an die BG BAU Prüfhinweise) ist fürs Handy gemacht: je Punkt „i. O. / Mangel / entfällt“, bei einem Mangel Text und Foto,
+„Rest i. O.“ setzt alle offenen Punkte auf in Ordnung. Der Abschnitt „Hebezeugeinsatz“ erscheint nur mit dem Haken „als Hebezeug eingesetzt“.
+Unterschrift von Prüfer und Betreiber mit dem Finger. Ein halb ausgefülltes Formular merkt sich der Browser (Entwurf).
+Beim Speichern entsteht das **Prüfprotokoll** (Drucken / als PDF speichern) und automatisch ein Nachweis „UVV-Prüfung“ in der Historie
+der Maschine (Betriebsstunden werden übernommen). Fotos liegen in `./daten/uvv/` (im Backup enthalten).
+Die Prüfpunkte stehen in `uvv.py` und lassen sich dort ergänzen (Schlüssel nicht umbenennen).

@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block titel %}UVV-Prüfprotokoll {{ fz['kennzeichen'] if fz else '' }} {{ u['datum']|datum }}{% endblock %}
+{% block ueberschrift %}UVV-Prüfprotokoll{% endblock %}
+{% block inhalt %}
+{% if request.args.get('etikett') %}<div class="nodruck {{ 'fehler' if request.args.get('etikett') == 'fehler' else 'infobox' }}"{% if request.args.get('etikett') == 'ok' %} style="border-left-color: var(--gruen)"{% endif %}>{{ request.args.get('meldung') }}</div>{% endif %}
+<div class="nodruck uvv-knoepfe">
+  <button class="btn primaer" onclick="window.print()">Drucken / als PDF speichern</button>
+  <a class="btn" href="{{ url_for('uvv_bearbeiten', id_=u['id']) }}">Bearbeiten</a>
+  {% if fz %}<a class="btn" href="{{ url_for('fahrzeug_bearbeiten', id_=fz['id']) }}#uvv">Zur Maschine</a>{% endif %}
+  <a class="btn" href="{{ url_for('uvv_liste') }}">Alle Prüfungen</a>
+  <form method="post" action="{{ url_for('uvv_loeschen', id_=u['id']) }}" style="display:inline" onsubmit="return confirm('UVV-Prüfung samt Nachweis und Fotos löschen?')">
+    <button class="btn gefahr" type="submit">Löschen</button></form>
+</div>
+
+<div class="blatt uvv-blatt">
+  <h2>Prüfprotokoll – wiederkehrende Prüfung (UVV)</h2>
+  <div class="hinweis">{{ grundlage }} · Prüfliste: {{ vorlage_titel }}</div>
+
+  <div class="zweispaltig">
+    <div><strong>Maschine</strong>
+      <dl>
+        <dt>Kennzeichen / Nr.</dt><dd>{{ fz['kennzeichen'] if fz else '' }}</dd>
+        <dt>Hersteller / Typ</dt><dd>{{ fz['marke'] if fz else '' }} {{ fz['modell'] if fz else '' }}</dd>
+        <dt>Fabrik-Nr. / FIN</dt><dd>{{ fz['fin'] if fz else '' }}</dd>
+        <dt>Baujahr / EZ</dt><dd>{{ fz['erstzulassung']|datum if fz else '' }}</dd>
+        <dt>Betriebsstunden</dt><dd>{{ u['betriebsstunden'] or '' }}</dd>
+        <dt>Hebezeugeinsatz</dt><dd>{{ 'ja' if u['hebezeug'] else 'nein' }}</dd>
+      </dl></div>
+    <div><strong>Prüfung</strong>
+      <dl>
+        <dt>Datum</dt><dd>{{ u['datum']|datum }}</dd>
+        <dt>Prüfer/in</dt><dd>{{ u['pruefer'] }}</dd>
+        <dt>Betreiber</dt><dd>{% if k %}{{ k|kunde_name }}{% endif %}{% if u['name_betreiber'] %}{{ ' · ' if k }}{{ u['name_betreiber'] }}{% endif %}</dd>
+        <dt>Prüfpunkte</dt><dd>{{ z['io'] }} i. O. · {{ z['mangel'] }} Mangel · {{ z['na'] }} entfällt{% if z['offen'] %} · <strong>{{ z['offen'] }} nicht geprüft</strong>{% endif %}</dd>
+      </dl></div>
+  </div>
+
+  <table class="liste uvv-tabelle">
+    <thead><tr><th>Prüfpunkt</th><th class="m">i. O.</th><th class="m">Mangel</th><th class="m">entf.</th></tr></thead>
+    {% for ab in abschnitte if not ab.get('nur_hebezeug') or u['hebezeug'] %}
+    <tbody>
+      <tr class="uvv-ab"><th colspan="4">{{ ab['titel'] }}</th></tr>
+      {% for key, text, hinweis in ab['punkte'] %}{% set p = punkte.get(key, {}) %}
+      <tr{% if p.get('s') == 'mangel' %} class="uvv-zeile-mangel"{% endif %}>
+        <td>{{ text }}{% if p.get('n') %}<div class="uvv-notiz">{{ p['n'] }}</div>{% endif %}</td>
+        <td class="m">{{ '✓' if p.get('s') == 'io' }}</td><td class="m">{{ '✗' if p.get('s') == 'mangel' }}</td><td class="m">{{ '–' if p.get('s') == 'na' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    {% endfor %}
+  </table>
+
+  <div class="uvv-urteil uvv-erg-{{ u['ergebnis'] }}">
+    <strong>Ergebnis:</strong> {{ ergebnisse.get(u['ergebnis'], '') }}
+    {% if u['ergebnis'] != 'ok' and u['mangel_frist'] %}<br>Mängel beheben bis: {{ u['mangel_frist']|datum }}{% endif %}
+    {% if u['naechste'] %}<br>Nächste Prüfung spätestens: <strong>{{ u['naechste']|monat }}</strong>{% endif %}
+    {% if u['hebezeug'] %}<br>Einsatz als Hebezeug: {{ 'zulässig' if not punkte.get('lasthaken', {}).get('s') == 'mangel' and not punkte.get('sbs', {}).get('s') == 'mangel' and not punkte.get('ueberlast', {}).get('s') == 'mangel' and u['ergebnis'] != 'gesperrt' else 'NICHT zulässig bis zur Mängelbehebung' }}{% endif %}
+  </div>
+  {% if u['bemerkung'] %}<p><strong>Bemerkung:</strong><br>{{ u['bemerkung'] }}</p>{% endif %}
+
+  <div class="uvv-sign">
+    <div>{% if u['unterschrift_pruefer'] %}<img src="{{ u['unterschrift_pruefer'] }}" alt="Unterschrift Prüfer">{% endif %}
+      <span>{{ u['datum']|datum }}, Unterschrift Prüfer/in{% if u['pruefer'] %} ({{ u['pruefer'] }}){% endif %}</span></div>
+    <div>{% if u['unterschrift_betreiber'] %}<img src="{{ u['unterschrift_betreiber'] }}" alt="Unterschrift Betreiber">{% endif %}
+      <span>Kenntnisnahme Betreiber/Unternehmer{% if u['name_betreiber'] %} ({{ u['name_betreiber'] }}){% endif %}</span></div>
+  </div>
+
+  {% if fotos %}
+  <div class="uvv-fotos">
+    <strong>Fotos</strong>
+    <div>{% for fo in fotos %}<figure><img src="{{ url_for('uvv_foto', name=fo['datei']) }}" alt=""><figcaption>{{ texte.get(fo['punkt'], fo['punkt']) }}</figcaption></figure>{% endfor %}</div>
+  </div>
+  {% endif %}
+  <div class="hinweis uvv-stempel">Protokoll Nr. U{{ u['id'] }} · erstellt {{ (u['erstellt'] or '')[:10]|datum }}{% if u['geaendert'] and u['geaendert'] != u['erstellt'] %} · zuletzt geändert {{ u['geaendert'][:16]|replace('T', ' ') }}{% endif %}</div>
+</div>
+{% endblock %}

@@ -144,6 +144,21 @@
   <p><a class="btn" href="{{ url_for('nachweis_neu', fahrzeug_id=id) }}">+ Neuer Nachweis für dieses Fahrzeug</a>
      <a class="btn" href="{{ url_for('auftrag_neu', fahrzeug_id=id) }}">+ Auftrag für dieses Fahrzeug</a></p>
 </fieldset>
+
+<fieldset id="uvv"><legend>UVV-Prüfungen</legend>
+  {% if uvv_fz %}
+  <table class="liste"><tbody>
+  {% for u in uvv_fz %}
+    <tr class="zeile" onclick="location.href='{{ url_for('uvv_protokoll', id_=u['id']) }}'">
+      <td style="width:110px">{{ u['datum']|datum }}</td><td>{{ u['pruefer'] }}</td>
+      <td>{% if u['ergebnis'] == 'ok' %}✅ ohne Mängel{% elif u['ergebnis'] == 'gesperrt' %}⛔ gesperrt{% else %}⚠️ Mängel{% endif %}</td>
+      <td>{% if u['naechste'] %}nächste {{ u['naechste']|monat }}{% endif %}</td>
+      <td class="r"><a class="btn klein" href="{{ url_for('uvv_bearbeiten', id_=u['id']) }}" onclick="event.stopPropagation()">Bearbeiten</a></td></tr>
+  {% endfor %}
+  </tbody></table>
+  {% else %}<div class="hinweis">Noch keine UVV-Prüfung erfasst.</div>{% endif %}
+  <p><a class="btn primaer" href="{{ url_for('uvv_neu', fahrzeug_id=id) }}">📋 UVV-Prüfung durchführen</a></p>
+</fieldset>
 {% endif %}
 
 </form>

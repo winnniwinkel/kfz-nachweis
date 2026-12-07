@@ -26,6 +26,7 @@
       <a href="{{ url_for('filterlager_liste') }}" class="{{ 'aktiv' if request.endpoint and request.endpoint.startswith('filterlager') }}">Filterlager</a>
       <a href="{{ url_for('etiketten_liste') }}" class="{{ 'aktiv' if request.endpoint == 'etiketten_liste' }}">Etiketten{% if offene_etiketten %} <span class="badge">{{ offene_etiketten }}</span>{% endif %}</a>
       <a href="{{ url_for('auftraege') }}" class="{{ 'aktiv' if request.endpoint in ('auftraege','auftrag_neu','auftrag_bearbeiten') }}">Aufträge{% if offene_auftraege %} <span class="badge">{{ offene_auftraege }}</span>{% endif %}</a>
+      <a href="{{ url_for('uvv_liste') }}" class="{{ 'aktiv' if request.endpoint and request.endpoint.startswith('uvv') }}">UVV</a>
       <a href="{{ url_for('nachweise') }}" class="{{ 'aktiv' if request.endpoint in ('nachweise','nachweis_neu','nachweis_bearbeiten') }}">Nachweise</a>
     </nav>
     <h1>{% block ueberschrift %}{% endblock %}</h1>

@@ -46,7 +46,7 @@ PLAKETTE = ["", "keine", "rot", "gelb", "grün"]
 EMISSION = ["", "Euro 1", "Euro 2", "Euro 3", "Euro 4", "Euro 5", "Euro 6", "Euro 6d", "Stufe V"]
 GETRIEBE = ["", "Schaltgetriebe", "Automatik", "Halbautomatik", "Hydrostat", "Powershift"]
 AUFTRAGSARTEN = ["Kundendienst", "Inspektion", "Reparatur", "Wartung", "Reifenwechsel", "HU-Vorbereitung",
-                 "Diagnose", "Ölwechsel", "Sonstiges"]
+                 "Diagnose", "Ölwechsel", "UVV-Prüfung", "Sonstiges"]
 
 # Geführte Terminarten: HU hat ein eigenes Feld an der Fahrzeugmaske, dazu SP und §57b
 TERMIN_ARTEN = ["Sicherheitsprüfung (SP)", "§57b-Prüfung"]
@@ -147,6 +147,16 @@ CREATE TABLE IF NOT EXISTS filterlager (
   id INTEGER PRIMARY KEY AUTOINCREMENT, artnummer TEXT DEFAULT '', bezeichnung TEXT DEFAULT '', hersteller TEXT DEFAULT '',
   art TEXT DEFAULT '', bestand INTEGER DEFAULT 1, ort TEXT DEFAULT '', foto TEXT DEFAULT '', notiz TEXT DEFAULT '',
   erstellt TEXT DEFAULT '', geaendert TEXT DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS uvv_pruefungen (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, fahrzeug_id INTEGER, nachweis_id INTEGER, vorlage TEXT DEFAULT 'bagger',
+  datum TEXT DEFAULT '', pruefer TEXT DEFAULT '', betriebsstunden INTEGER DEFAULT 0, hebezeug INTEGER DEFAULT 0,
+  punkte TEXT DEFAULT '{}', ergebnis TEXT DEFAULT '', mangel_frist TEXT DEFAULT '', naechste TEXT DEFAULT '',
+  bemerkung TEXT DEFAULT '', name_betreiber TEXT DEFAULT '', unterschrift_pruefer TEXT DEFAULT '',
+  unterschrift_betreiber TEXT DEFAULT '', erstellt TEXT DEFAULT '', geaendert TEXT DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS uvv_fotos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, uvv_id INTEGER NOT NULL, punkt TEXT DEFAULT '', datei TEXT DEFAULT '', erstellt TEXT DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS termine (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -663,13 +673,14 @@ def render_fz(id_, daten, fehler=None):
                                 WHERE d.fahrzeug_id!=? AND lower(f.marke)=lower(?) AND lower(f.modell)=lower(?)
                                 ORDER BY d.art, d.titel""", (id_, daten["marke"].strip(), daten["modell"].strip()))
     termine_fz = query("SELECT * FROM termine WHERE fahrzeug_id=? ORDER BY datum", (id_,)) if id_ else []
+    uvv_fz = query("SELECT * FROM uvv_pruefungen WHERE fahrzeug_id=? ORDER BY datum DESC, id DESC", (id_,)) if id_ else []
     kat_ohne_hu = {r[0] for r in query("SELECT kategorie FROM kategorie_einstellungen WHERE keine_hu=1")}
     return render_template(
         "fahrzeug_form.html", f=daten, id=id_, fehler=fehler, kategorien=kategorien,
         kat_ohne_hu=kat_ohne_hu,
         termine=termine_fz, termin_arten=TERMIN_ARTEN, scheine=scheine, dokumente=dokumente, dok_aehnlich=dok_aehnlich,
         dok_arten=DOK_ARTEN,
-        kunden=query("SELECT * FROM kunden ORDER BY firma"), historie=historie,
+        kunden=query("SELECT * FROM kunden ORDER BY firma"), historie=historie, uvv_fz=uvv_fz,
         fz_klassen=FZ_KLASSEN, rdks=RDKS, kraftstoff=KRAFTSTOFF, ja_nein=JA_NEIN,
         plakette=PLAKETTE, emission=EMISSION, getriebe=GETRIEBE)
 
@@ -1414,6 +1425,7 @@ def nachweis_formular(id_=None):
     return render_template(
         "nachweis_form.html", n=n or vorgabe, id=id_, pos=pos, auftrag=auftrag, haken_links=LEFT, haken_rechts=RIGHT,
         haken_an=haken_an, haken_manuell=bool(gespeichert),
+        uvv=query("SELECT id FROM uvv_pruefungen WHERE nachweis_id=?", (id_,), one=True) if id_ else None,
         ls_offen=lieferscheine_offen(),
         ls_zugeordnet=query("""SELECT z.id, z.menge, p.bezeichnung, p.hersteller, l.nummer FROM lieferschein_zuordnung z
                                JOIN lieferschein_positionen p ON p.id=z.position_id JOIN lieferscheine l ON l.id=p.lieferschein_id
@@ -2580,6 +2592,220 @@ def api_lieferschein(id_):
 @app.route("/api/lieferscheine")
 def api_lieferscheine():
     return jsonify([{k: r[k] for k in ("id", "nummer", "datum", "lieferant", "anzahl")} for r in lieferscheine_offen()])
+
+
+# ----------------------------------------------------------------------
+#  UVV-Prüfung (Prüfliste am Handy ausfüllen → Protokoll + Eintrag in der Historie)
+# ----------------------------------------------------------------------
+UVV_FOTO_MAX = 1600
+
+
+def _uvv_ordner():
+    ordner = os.path.join(os.path.dirname(DB) or ".", "uvv")
+    os.makedirs(ordner, exist_ok=True)
+    return ordner
+
+
+def _monat_plus(iso_datum, monate):
+    try:
+        d = datetime.strptime(iso_datum, "%Y-%m-%d")
+    except ValueError:
+        d = datetime.now()
+    gesamt = d.year * 12 + d.month - 1 + monate
+    return f"{gesamt // 12}-{gesamt % 12 + 1:02d}"
+
+
+def _uvv_foto_speichern(uid, punkt, inhalt):
+    from PIL import Image, ImageOps
+    im = ImageOps.exif_transpose(Image.open(io.BytesIO(inhalt))).convert("RGB")
+    im.thumbnail((UVV_FOTO_MAX, UVV_FOTO_MAX))
+    name = f"{secrets.token_hex(8)}.jpg"
+    im.save(os.path.join(_uvv_ordner(), name), "JPEG", quality=82)
+    db().execute("INSERT INTO uvv_fotos (uvv_id, punkt, datei, erstellt) VALUES (?,?,?,?)",
+                 (uid, punkt, name, datetime.now().isoformat(timespec="seconds")))
+
+
+def _uvv_nachweis(uid):
+    """Legt zur UVV-Prüfung einen Nachweis an (bzw. aktualisiert ihn) – damit steht sie in der Historie des Fahrzeugs."""
+    import uvv
+    u = query("SELECT * FROM uvv_pruefungen WHERE id=?", (uid,), one=True)
+    if not u or not u["fahrzeug_id"]:
+        return
+    f = query("SELECT kunde_id FROM fahrzeuge WHERE id=?", (u["fahrzeug_id"],), one=True)
+    punkte = json.loads(u["punkte"] or "{}")
+    maengel = [f"{text}: {(punkte.get(k) or {}).get('n', '').strip() or 'Mangel'}"
+               for _ab, k, text, _h in uvv.alle_punkte(u["vorlage"], u["hebezeug"]) if (punkte.get(k) or {}).get("s") == "mangel"]
+    bem = uvv.ERGEBNISSE.get(u["ergebnis"], "")
+    if u["naechste"]:
+        bem += f"\nNächste Prüfung: {u['naechste'][5:7]}/{u['naechste'][:4]}"
+    if maengel:
+        bem += "\nMängel:\n- " + "\n- ".join(maengel)
+    if u["bemerkung"]:
+        bem += "\n" + u["bemerkung"]
+    d = {"datum": u["datum"], "fahrzeug_id": u["fahrzeug_id"], "kunde_id": f["kunde_id"] if f else None,
+         "km_stand": u["betriebsstunden"] or 0, "stand_einheit": "h", "auftragsart": "UVV-Prüfung",
+         "bearbeiter": u["pruefer"], "bemerkung": bem.strip()}
+    nid = u["nachweis_id"] if u["nachweis_id"] and query("SELECT id FROM nachweise WHERE id=?", (u["nachweis_id"],), one=True) else None
+    nid = speichern("nachweise", d, nid)
+    db().execute("DELETE FROM positionen WHERE nachweis_id=?", (nid,))
+    db().execute("INSERT INTO positionen (nachweis_id, pos, bezeichnung, menge, einzelpreis, artnummer) VALUES (?,?,?,?,?,?)",
+                 (nid, 1, f"UVV-Prüfung (BetrSichV § 14 / DGUV V1) – {bem.splitlines()[0] if bem else ''}".strip(" –"), 1, 0, ""))
+    db().execute("UPDATE uvv_pruefungen SET nachweis_id=? WHERE id=?", (nid, uid))
+    if u["betriebsstunden"]:
+        db().execute("UPDATE fahrzeuge SET km_stand=? WHERE id=? AND km_stand<?", (u["betriebsstunden"], u["fahrzeug_id"], u["betriebsstunden"]))
+    db().commit()
+
+
+@app.route("/uvv")
+def uvv_liste():
+    import uvv
+    q = request.args.get("q", "").strip()
+    sql = """SELECT u.*, f.kennzeichen, f.marke, f.modell, f.kategorie FROM uvv_pruefungen u
+             LEFT JOIN fahrzeuge f ON f.id=u.fahrzeug_id WHERE 1=1"""
+    par = []
+    if q:
+        sql += " AND (f.kennzeichen LIKE ? OR f.marke LIKE ? OR f.modell LIKE ? OR u.pruefer LIKE ?)"
+        par += [f"%{q}%"] * 4
+    rows = query(sql + " ORDER BY u.datum DESC, u.id DESC", par)
+    return render_template("uvv_liste.html", rows=rows, q=q, ergebnisse=uvv.ERGEBNISSE, fahrzeuge=_fz_auswahl())
+
+
+def uvv_formular(id_=None):
+    import uvv
+    u = query("SELECT * FROM uvv_pruefungen WHERE id=?", (id_,), one=True) if id_ else None
+    if id_ and not u:
+        abort(404)
+    fz_id = u["fahrzeug_id"] if u else request.values.get("fahrzeug_id", type=int)
+    fz = query("SELECT * FROM fahrzeuge WHERE id=?", (fz_id,), one=True) if fz_id else None
+    if not fz:
+        return redirect(url_for("uvv_liste", waehlen=1))
+    if request.method == "POST":
+        vorlage_name = request.form.get("vorlage", "bagger")
+        hebezeug = 1 if request.form.get("hebezeug") == "1" else 0
+        punkte = {}
+        for _ab, key, _t, _h in uvv.alle_punkte(vorlage_name, True):
+            s = request.form.get(f"p_{key}", "")
+            n = request.form.get(f"n_{key}", "").strip()[:500]
+            if s in uvv.STATUS or n:
+                punkte[key] = {"s": s if s in uvv.STATUS else "", "n": n}
+        z = uvv.zaehlen(punkte, vorlage_name, hebezeug)
+        ergebnis = request.form.get("ergebnis", "")
+        if ergebnis not in uvv.ERGEBNISSE:
+            ergebnis = "maengel" if z["mangel"] else "ok"
+        datum = request.form.get("datum", "").strip() or date.today().isoformat()
+        jetzt = datetime.now().isoformat(timespec="seconds")
+        d = {"fahrzeug_id": fz["id"], "vorlage": vorlage_name, "datum": datum,
+             "pruefer": request.form.get("pruefer", "").strip()[:80],
+             "betriebsstunden": zahl(request.form.get("betriebsstunden", "0")), "hebezeug": hebezeug,
+             "punkte": json.dumps(punkte, ensure_ascii=False), "ergebnis": ergebnis,
+             "mangel_frist": request.form.get("mangel_frist", "").strip(),
+             "naechste": request.form.get("naechste", "").strip()[:7],
+             "bemerkung": request.form.get("bemerkung", "").strip()[:2000],
+             "name_betreiber": request.form.get("name_betreiber", "").strip()[:80], "geaendert": jetzt}
+        for feld in ("unterschrift_pruefer", "unterschrift_betreiber"):
+            wert = request.form.get(feld, "")
+            if wert == "leer":
+                d[feld] = ""
+            elif wert.startswith("data:image/png;base64,") and len(wert) < 600_000:
+                d[feld] = wert
+        if not id_:
+            d["erstellt"] = jetzt
+        id_ = speichern("uvv_pruefungen", d, id_)
+        for fid in request.form.getlist("foto_weg"):
+            r = query("SELECT * FROM uvv_fotos WHERE id=? AND uvv_id=?", (int(fid), id_), one=True) if fid.isdigit() else None
+            if r:
+                try:
+                    os.remove(os.path.join(_uvv_ordner(), r["datei"]))
+                except OSError:
+                    pass
+                db().execute("DELETE FROM uvv_fotos WHERE id=?", (r["id"],))
+        fehler = 0
+        for feldname in request.files:
+            if not feldname.startswith("f_"):
+                continue
+            for datei in request.files.getlist(feldname):
+                if datei and datei.filename:
+                    try:
+                        _uvv_foto_speichern(id_, feldname[2:], datei.read())
+                    except Exception:
+                        fehler += 1
+        db().commit()
+        _uvv_nachweis(id_)
+        meldung = "UVV-Prüfung gespeichert." + (f" {fehler} Foto(s) konnten nicht gelesen werden." if fehler else "")
+        return redirect(_meldung_url(url_for("uvv_protokoll", id_=id_), "fehler" if fehler else "ok", meldung))
+    vorlage_name = u["vorlage"] if u else "bagger"
+    titel, abschnitte = uvv.vorlage(vorlage_name)
+    if u:
+        werte = dict(u)
+    else:
+        letzte = query("SELECT pruefer FROM uvv_pruefungen ORDER BY id DESC LIMIT 1", one=True)
+        vorher = query("SELECT hebezeug FROM uvv_pruefungen WHERE fahrzeug_id=? ORDER BY datum DESC, id DESC LIMIT 1", (fz["id"],), one=True)
+        werte = {"datum": date.today().isoformat(), "pruefer": letzte["pruefer"] if letzte else "",
+                 "betriebsstunden": fz["km_stand"] or "", "hebezeug": vorher["hebezeug"] if vorher else 0, "punkte": "{}",
+                 "ergebnis": "", "mangel_frist": "", "naechste": _monat_plus(date.today().isoformat(), 12),
+                 "bemerkung": "", "name_betreiber": "", "unterschrift_pruefer": "", "unterschrift_betreiber": ""}
+    fotos = {}
+    for r in (query("SELECT * FROM uvv_fotos WHERE uvv_id=? ORDER BY id", (id_,)) if id_ else []):
+        fotos.setdefault(r["punkt"], []).append(r)
+    letzte_pruefung = query("SELECT datum FROM uvv_pruefungen WHERE fahrzeug_id=? AND id!=? ORDER BY datum DESC LIMIT 1",
+                            (fz["id"], id_ or 0), one=True)
+    return render_template("uvv_form.html", u=werte, id=id_, fz=fz, abschnitte=abschnitte, vorlage_titel=titel,
+                           vorlage_name=vorlage_name, punkte=json.loads(werte["punkte"] or "{}"), fotos=fotos,
+                           status=uvv.STATUS, ergebnisse=uvv.ERGEBNISSE, letzte_pruefung=letzte_pruefung)
+
+
+@app.route("/uvv/neu", methods=["GET", "POST"])
+def uvv_neu():
+    return uvv_formular()
+
+
+@app.route("/uvv/<int:id_>", methods=["GET", "POST"])
+def uvv_bearbeiten(id_):
+    return uvv_formular(id_)
+
+
+@app.route("/uvv/<int:id_>/protokoll")
+def uvv_protokoll(id_):
+    import uvv
+    u = query("SELECT * FROM uvv_pruefungen WHERE id=?", (id_,), one=True)
+    if not u:
+        abort(404)
+    fz = query("SELECT * FROM fahrzeuge WHERE id=?", (u["fahrzeug_id"],), one=True)
+    k = query("SELECT * FROM kunden WHERE id=?", (fz["kunde_id"],), one=True) if fz and fz["kunde_id"] else None
+    punkte = json.loads(u["punkte"] or "{}")
+    titel, abschnitte = uvv.vorlage(u["vorlage"])
+    fotos = query("SELECT * FROM uvv_fotos WHERE uvv_id=? ORDER BY id", (id_,))
+    texte = {key: text for ab in abschnitte for key, text, _h in ab["punkte"]}
+    return render_template("uvv_protokoll.html", u=u, fz=fz, k=k, punkte=punkte, abschnitte=abschnitte, vorlage_titel=titel,
+                           status=uvv.STATUS, ergebnisse=uvv.ERGEBNISSE, grundlage=uvv.GRUNDLAGE, fotos=fotos, texte=texte,
+                           z=uvv.zaehlen(punkte, u["vorlage"], u["hebezeug"]))
+
+
+@app.post("/uvv/<int:id_>/loeschen")
+def uvv_loeschen(id_):
+    u = query("SELECT * FROM uvv_pruefungen WHERE id=?", (id_,), one=True)
+    if u:
+        for r in query("SELECT datei FROM uvv_fotos WHERE uvv_id=?", (id_,)):
+            try:
+                os.remove(os.path.join(_uvv_ordner(), r["datei"]))
+            except OSError:
+                pass
+        db().execute("DELETE FROM uvv_fotos WHERE uvv_id=?", (id_,))
+        if u["nachweis_id"]:
+            _nachweis_entfernen(u["nachweis_id"])
+        db().execute("DELETE FROM uvv_pruefungen WHERE id=?", (id_,))
+        db().commit()
+    return redirect(url_for("uvv_liste"))
+
+
+@app.route("/uvv/foto/<name>")
+def uvv_foto(name):
+    if not re.fullmatch(r"[0-9a-f]{16}\.jpg", name):
+        abort(404)
+    pfad = os.path.join(_uvv_ordner(), name)
+    if not os.path.exists(pfad):
+        abort(404)
+    return send_file(pfad, mimetype="image/jpeg")
 
 
 init_db()

@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% block titel %}UVV-Prüfung{% endblock %}
+{% block ueberschrift %}UVV-Prüfung{% endblock %}
+{% block inhalt %}
+<div class="uvv">
+<div class="infobox uvv-kopf"><strong>{{ fz['kennzeichen'] or '(ohne Kennzeichen)' }} – {{ fz['marke'] }} {{ fz['modell'] }}</strong>
+{% if fz['fin'] %}Fz.-Nr./FIN: {{ fz['fin'] }}{% endif %}
+Prüfliste: {{ vorlage_titel }}{% if letzte_pruefung %} · letzte Prüfung {{ letzte_pruefung['datum']|datum }}{% endif %}</div>
+<div id="entwurf" class="infobox" hidden>Es gibt einen nicht gespeicherten Entwurf für diese Maschine.
+  <button type="button" class="btn klein primaer" id="entwurf_laden">Weiter ausfüllen</button>
+  <button type="button" class="btn klein" id="entwurf_weg">Verwerfen</button></div>
+
+<form method="post" enctype="multipart/form-data" id="uform">
+  <input type="hidden" name="fahrzeug_id" value="{{ fz['id'] }}">
+  <input type="hidden" name="vorlage" value="{{ vorlage_name }}">
+
+  <fieldset><legend>Prüfung</legend>
+    <div class="raster">
+      <div class="c3"><label for="datum">Datum</label><input type="date" id="datum" name="datum" value="{{ u['datum'] }}" required></div>
+      <div class="c5"><label for="pruefer">Prüfer/in (befähigte Person)</label><input type="text" id="pruefer" name="pruefer" value="{{ u['pruefer'] }}" required autocomplete="name"></div>
+      <div class="c4"><label for="betriebsstunden">Betriebsstunden</label><input type="number" inputmode="numeric" id="betriebsstunden" name="betriebsstunden" value="{{ u['betriebsstunden'] }}"></div>
+    </div>
+    <label class="uvv-schalter"><input type="checkbox" name="hebezeug" value="1" id="hebezeug" {{ 'checked' if u['hebezeug'] }}>
+      Maschine wird als Hebezeug eingesetzt (Lasthaken, Anschlagen von Lasten)</label>
+  </fieldset>
+
+  <div class="uvv-stand" id="stand">
+    <span id="stand_text">–</span>
+    <button type="button" class="btn klein" id="rest_io" title="Alle noch offenen Punkte auf i. O. setzen">Rest i. O.</button>
+  </div>
+
+  {% for ab in abschnitte %}
+  <fieldset class="uvv-abschnitt" {% if ab.get('nur_hebezeug') %}data-hebezeug="1"{% endif %}><legend>{{ ab['titel'] }}</legend>
+    {% for key, text, hinweis in ab['punkte'] %}
+    {% set p = punkte.get(key, {}) %}
+    <div class="uvv-punkt" data-key="{{ key }}">
+      <div class="uvv-text">{{ text }}{% if hinweis %}<span class="hinweis">{{ hinweis }}</span>{% endif %}</div>
+      <div class="uvv-wahl">
+        {% for s, beschr in status.items() %}
+        <label class="uvv-s-{{ s }}"><input type="radio" name="p_{{ key }}" value="{{ s }}" {{ 'checked' if p.get('s') == s }}>
+          <span>{{ '✓ i. O.' if s == 'io' else ('✗ Mangel' if s == 'mangel' else '– entfällt') }}</span></label>
+        {% endfor %}
+      </div>
+      <div class="uvv-mangel">
+        <textarea name="n_{{ key }}" rows="2" placeholder="Was ist der Mangel? (z. B. Schlauch Stielzylinder rechts scheuert)">{{ p.get('n', '') }}</textarea>
+        <label class="btn klein uvv-foto">📷 Foto <input type="file" name="f_{{ key }}" accept="image/*" multiple hidden></label>
+        <span class="hinweis uvv-fotoanz"></span>
+        {% for fo in fotos.get(key, []) %}
+          <label class="uvv-bild"><img src="{{ url_for('uvv_foto', name=fo['datei']) }}" alt="Foto">
+            <span><input type="checkbox" name="foto_weg" value="{{ fo['id'] }}"> entfernen</span></label>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </fieldset>
+  {% endfor %}
+
+  <fieldset><legend>Ergebnis</legend>
+    {% for e, text in ergebnisse.items() %}
+    <label class="uvv-ergebnis uvv-erg-{{ e }}"><input type="radio" name="ergebnis" value="{{ e }}" {{ 'checked' if u['ergebnis'] == e }}> {{ text }}</label>
+    {% endfor %}
+    <div class="raster" style="margin-top:8px">
+      <div class="c4" id="frist_box"><label for="mangel_frist">Mängel beheben bis</label><input type="date" id="mangel_frist" name="mangel_frist" value="{{ u['mangel_frist'] }}"></div>
+      <div class="c4"><label for="naechste">Nächste Prüfung spätestens</label><input type="text" id="naechste" name="naechste" value="{{ u['naechste'] }}" data-monat></div>
+      <div class="c12"><label for="bemerkung">Bemerkung</label><textarea id="bemerkung" name="bemerkung" rows="3">{{ u['bemerkung'] }}</textarea></div>
+    </div>
+  </fieldset>
+
+  <fieldset><legend>Unterschriften</legend>
+    <div class="uvv-unterschriften">
+      <div><label>Prüfer/in</label>
+        <canvas class="uvv-canvas" data-feld="unterschrift_pruefer" data-bild="{{ u['unterschrift_pruefer'] }}"></canvas>
+        <input type="hidden" name="unterschrift_pruefer"><button type="button" class="btn klein uvv-leeren">Löschen</button></div>
+      <div><label for="name_betreiber">Betreiber / Unternehmer (Name, optional)</label>
+        <input type="text" id="name_betreiber" name="name_betreiber" value="{{ u['name_betreiber'] }}">
+        <canvas class="uvv-canvas" data-feld="unterschrift_betreiber" data-bild="{{ u['unterschrift_betreiber'] }}"></canvas>
+        <input type="hidden" name="unterschrift_betreiber"><button type="button" class="btn klein uvv-leeren">Löschen</button></div>
+    </div>
+    <div class="hinweis">Mit dem Finger im Feld unterschreiben.</div>
+  </fieldset>
+
+  <div class="uvv-fuss">
+    <a class="btn gross" href="{{ url_for('uvv_protokoll', id_=id) if id else url_for('fahrzeug_bearbeiten', id_=fz['id']) }}">Abbrechen</a>
+    <button class="btn primaer gross" type="submit">Speichern</button>
+  </div>
+</form>
+</div>
+
+<script>
+(() => {
+  const form = document.getElementById('uform'), heb = document.getElementById('hebezeug');
+  const ENTWURF = 'uvv-entwurf-{{ fz['id'] }}', IST_NEU = {{ 'false' if id else 'true' }};
+  const punkte = () => [...document.querySelectorAll('.uvv-punkt')].filter(p => !p.closest('[data-hebezeug]') || heb.checked);
+
+  function aktualisieren() {
+    document.querySelectorAll('[data-hebezeug]').forEach(f => f.hidden = !heb.checked);
+    let io = 0, m = 0, na = 0, offen = 0;
+    punkte().forEach(p => {
+      const w = p.querySelector('input[type=radio]:checked');
+      const s = w ? w.value : '';
+      p.classList.toggle('ist-mangel', s === 'mangel');
+      p.classList.toggle('ist-offen', !s);
+      if (s === 'io') io++; else if (s === 'mangel') m++; else if (s === 'na') na++; else offen++;
+    });
+    document.getElementById('stand_text').textContent =
+      `${io + m + na} von ${io + m + na + offen} geprüft` + (m ? ` · ${m} ${m === 1 ? 'Mangel' : 'Mängel'}` : '') + (offen ? ` · ${offen} offen` : ' ✔');
+    document.getElementById('stand').classList.toggle('fertig', !offen);
+    if (!ergSelbst) form.querySelector(`input[name=ergebnis][value=${m ? 'maengel' : 'ok'}]`).checked = true;   // Vorschlag, bis selbst gewählt
+    const e = form.querySelector('input[name=ergebnis]:checked');
+    document.getElementById('frist_box').hidden = !e || e.value === 'ok';
+  }
+  let ergSelbst = {{ 'true' if u['ergebnis'] else 'false' }};
+  form.querySelectorAll('input[name=ergebnis]').forEach(r => r.addEventListener('change', () => { ergSelbst = true; }));
+
+  form.addEventListener('change', e => {
+    if (e.target.type === 'file') {
+      const anz = e.target.closest('.uvv-mangel').querySelector('.uvv-fotoanz');
+      anz.textContent = e.target.files.length ? `${e.target.files.length} Foto(s) ausgewählt` : '';
+    }
+    aktualisieren(); merken();
+  });
+  form.addEventListener('input', merken);
+  heb.addEventListener('change', aktualisieren);
+  document.getElementById('rest_io').onclick = () => {
+    punkte().forEach(p => { if (!p.querySelector('input[type=radio]:checked')) p.querySelector('input[value=io]').checked = true; });
+    aktualisieren(); merken();
+  };
+
+  /* Unterschriftsfelder */
+  const felder = [...document.querySelectorAll('.uvv-canvas')].map(c => {
+    const ctx = c.getContext('2d'); let malt = false, leer = true, geaendert = false, start = c.dataset.bild;
+    const groesse = () => {
+      const r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+      const alt = leer ? null : c.toDataURL();
+      c.width = Math.max(1, r.width * dpr); c.height = Math.max(1, r.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.lineWidth = 2.2; ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = '#0b2a6b';
+      const bild = alt || start; if (bild) { const im = new Image(); im.onload = () => ctx.drawImage(im, 0, 0, r.width, r.height); im.src = bild; }
+    };
+    if (start) leer = false;
+    const pos = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    c.addEventListener('pointerdown', e => { malt = true; leer = false; geaendert = true; c.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...pos(e)); });
+    c.addEventListener('pointermove', e => { if (malt) { ctx.lineTo(...pos(e)); ctx.stroke(); } });
+    ['pointerup', 'pointercancel'].forEach(t => c.addEventListener(t, () => { if (malt) { malt = false; merken(); } }));
+    c.parentNode.querySelector('.uvv-leeren').onclick = () => {
+      ctx.clearRect(0, 0, c.width, c.height); leer = true; geaendert = true; start = ''; merken(); };
+    groesse(); window.addEventListener('resize', groesse);
+    return { c, wert: () => !geaendert ? '' : (leer ? 'leer' : c.toDataURL('image/png')),
+             setzen: b => { start = b; leer = !b; geaendert = !!b; groesse(); } };
+  });
+
+  /* Entwurf im Browser merken (falls das Handy die Seite neu lädt) */
+  function merken() {
+    if (!IST_NEU) return;
+    try {
+      const d = {};
+      new FormData(form).forEach((v, k) => { if (typeof v === 'string' && v) (d[k] = d[k] || []).push(v); });
+      felder.forEach(f => { const w = f.wert(); if (w && w !== 'leer') d['@' + f.c.dataset.feld] = w; });
+      if (ergSelbst) d['@erg'] = 1;
+      localStorage.setItem(ENTWURF, JSON.stringify(d));
+    } catch (e) {}
+  }
+  function laden(d) {
+    form.querySelectorAll('input[type=radio],input[type=checkbox]').forEach(x => x.checked = (d[x.name] || []).includes(x.value));
+    form.querySelectorAll('input[type=text],input[type=date],input[type=number],textarea,input[type=hidden][data-monat]').forEach(x => {
+      if (d[x.name]) x.value = d[x.name][0]; });
+    felder.forEach(f => { if (d['@' + f.c.dataset.feld]) f.setzen(d['@' + f.c.dataset.feld]); });
+    ergSelbst = !!d['@erg'];
+    aktualisieren();
+  }
+  if (IST_NEU) {
+    let d = null; try { d = JSON.parse(localStorage.getItem(ENTWURF) || 'null'); } catch (e) {}
+    if (d) {
+      const box = document.getElementById('entwurf'); box.hidden = false;
+      document.getElementById('entwurf_laden').onclick = () => { laden(d); box.hidden = true; };
+      document.getElementById('entwurf_weg').onclick = () => { try { localStorage.removeItem(ENTWURF); } catch (e) {} box.hidden = true; };
+    }
+  }
+
+  form.addEventListener('submit', e => {
+    const offen = punkte().filter(p => !p.querySelector('input[type=radio]:checked')).length;
+    if (offen && !confirm(`${offen} Prüfpunkt(e) sind noch offen. Trotzdem speichern?`)) {
+      e.preventDefault(); const p = document.querySelector('.uvv-punkt.ist-offen:not([hidden])'); if (p) p.scrollIntoView({block: 'center'}); return;
+    }
+    felder.forEach(f => form.querySelector(`input[name=${f.c.dataset.feld}]`).value = f.wert());
+    try { localStorage.removeItem(ENTWURF); } catch (e2) {}
+  });
+  aktualisieren();
+})();
+</script>
+{% endblock %}

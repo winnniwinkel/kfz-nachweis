@@ -13,6 +13,7 @@
       {% if id %}
         <button class="btn" type="submit" formaction="{{ url_for('nachweis_etikett', id_=id) }}" formnovalidate
                 title="Speichert nichts – druckt das Etikett mit dem zuletzt gespeicherten Stand">Etikett drucken</button>
+        {% if uvv %}<a class="btn primaer" href="{{ url_for('uvv_protokoll', id_=uvv['id']) }}">📋 UVV-Protokoll</a>{% endif %}
         <a class="btn" href="{{ url_for('nachweis_druck', id_=id) }}">Drucken</a>
         <a class="btn" href="{{ url_for('auftrag_neu', aus_nachweis=id) }}" title="Neuer Auftrag mit denselben Arbeiten und Teilen">Als neuen Auftrag</a>
         <button class="btn gefahr" type="submit" formaction="{{ url_for('nachweis_loeschen', id_=id) }}" formnovalidate

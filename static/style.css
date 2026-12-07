@@ -96,3 +96,82 @@ legend { padding: 0 6px; color: #3b4a5e; }
 #vorschlaege .meta { display: block; font-size: 12px; color: #4b5a6e; }
 table.liste tr.fokus td { background: #fff3c4; }
 .badge { background: #e53935; color: #fff; border-radius: 9px; padding: 0 6px; font-size: 12px; margin-left: 3px; }
+
+/* Handy: Kopfzeile umbrechen, Menü waagerecht wischen */
+@media (max-width: 760px) {
+  .kopf { flex-wrap: wrap; gap: 6px 12px; padding: 8px 10px; }
+  .kopf nav { order: 3; width: 100%; display: flex; overflow-x: auto; white-space: nowrap; -webkit-overflow-scrolling: touch; }
+  .kopf h1 { font-size: 17px; }
+  main { padding: 10px 8px 40px; }
+  .raster > div[class^="c"] { grid-column: span 12; }
+}
+
+/* UVV-Prüfung */
+.btn.gross { padding: 10px 22px; font-size: 16px; }
+.uvv { max-width: 860px; margin: 0 auto; }
+.uvv-start { max-width: 860px; }
+.uvv-kopf { margin: 0 0 10px; }
+.uvv-schalter { display: flex; gap: 8px; align-items: center; font-size: 14px; margin-top: 10px; color: var(--text); }
+.uvv-schalter input { width: 22px; height: 22px; }
+.uvv-stand { position: sticky; top: 0; z-index: 20; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+             background: #fff8e1; border: 1px solid #e0c97a; border-radius: 4px; padding: 8px 12px; margin-bottom: 12px; font-weight: 600; }
+.uvv-stand.fertig { background: #e8f5e9; border-color: #9ccc9f; }
+.uvv-punkt { padding: 9px 0; border-bottom: 1px solid #dde7f2; }
+.uvv-punkt:last-child { border-bottom: 0; }
+.uvv-text { font-size: 15px; margin-bottom: 6px; }
+.uvv-text .hinweis { display: block; }
+.uvv-wahl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.uvv-wahl label { margin: 0; }
+.uvv-wahl input { position: absolute; opacity: 0; pointer-events: none; }
+.uvv-wahl span { display: block; text-align: center; padding: 10px 4px; border: 1px solid var(--rand); border-radius: 6px; background: #fff;
+                 font-size: 14px; color: var(--text); cursor: pointer; user-select: none; }
+.uvv-wahl .uvv-s-io input:checked + span { background: var(--gruen); border-color: var(--gruen); color: #fff; font-weight: 600; }
+.uvv-wahl .uvv-s-mangel input:checked + span { background: var(--rot); border-color: var(--rot); color: #fff; font-weight: 600; }
+.uvv-wahl .uvv-s-na input:checked + span { background: #6b7a8d; border-color: #6b7a8d; color: #fff; font-weight: 600; }
+.uvv-wahl input:focus-visible + span { outline: 2px solid var(--blau); }
+.uvv-punkt .uvv-mangel { display: none; margin-top: 6px; }
+.uvv-punkt.ist-mangel .uvv-mangel, .uvv-punkt .uvv-mangel:has(textarea:not(:placeholder-shown)) { display: block; }
+.uvv-punkt.ist-mangel { background: #fdf1f0; margin: 0 -12px; padding: 9px 12px; }
+.uvv-foto { margin-top: 4px; }
+.uvv-bild { display: inline-block; margin: 6px 6px 0 0; font-size: 12px; }
+.uvv-bild img { display: block; height: 90px; border: 1px solid var(--rand); }
+.uvv-ergebnis { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--text); padding: 7px 0; }
+.uvv-ergebnis input { width: 20px; height: 20px; }
+.uvv-unterschriften { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 760px) { .uvv-unterschriften { grid-template-columns: 1fr; } }
+.uvv-canvas { display: block; width: 100%; height: 150px; background: #fff; border: 1px dashed var(--rand); border-radius: 4px;
+              touch-action: none; margin: 4px 0; }
+.uvv-fuss { position: sticky; bottom: 0; display: flex; justify-content: space-between; gap: 10px; padding: 10px 0;
+            background: var(--bg); border-top: 1px solid var(--rand); }
+.uvv-knoepfe { margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* UVV-Protokoll (Druck) */
+.uvv-tabelle th.m, .uvv-tabelle td.m { width: 58px; text-align: center; }
+.uvv-tabelle tr.uvv-ab th { background: #e9f1fb; padding-top: 7px; }
+.uvv-tabelle td { padding: 3px 8px; }
+.uvv-zeile-mangel td { background: #fdf1f0; }
+.uvv-notiz { font-size: 12px; color: var(--rot); }
+.uvv-urteil { margin: 14px 0; padding: 10px 12px; border: 2px solid var(--gruen); border-radius: 4px; }
+.uvv-urteil.uvv-erg-maengel { border-color: #e0a100; }
+.uvv-urteil.uvv-erg-gesperrt { border-color: var(--rot); }
+.uvv-sign { margin-top: 26px; display: flex; gap: 40px; }
+.uvv-sign > div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; min-height: 80px; }
+.uvv-sign img { max-height: 70px; max-width: 100%; object-fit: contain; align-self: flex-start; }
+.uvv-sign span { border-top: 1px solid #000; padding-top: 4px; font-size: 12px; }
+.uvv-fotos > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.uvv-fotos figure { margin: 0; width: 220px; }
+.uvv-fotos img { width: 100%; border: 1px solid var(--rand); }
+.uvv-fotos figcaption { font-size: 11px; }
+.uvv-stempel { margin-top: 14px; }
+@media (max-width: 760px) {
+  .blatt { padding: 14px 10px; }
+  .blatt .zweispaltig { grid-template-columns: 1fr; }
+  .blatt dl { grid-template-columns: 120px 1fr; }
+  .uvv-sign { flex-direction: column; gap: 20px; }
+}
+@media print {
+  .uvv-blatt { font-size: 11px; }
+  .uvv-tabelle tr { break-inside: avoid; }
+  .uvv-urteil, .uvv-sign, .uvv-fotos figure { break-inside: avoid; }
+  .blatt .zweispaltig { grid-template-columns: 1fr 1fr; }
+}

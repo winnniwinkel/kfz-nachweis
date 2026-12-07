@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block titel %}UVV-Prüfungen{% endblock %}
+{% block ueberschrift %}UVV-Prüfungen{% endblock %}
+{% block inhalt %}
+<fieldset class="uvv-start"><legend>Neue UVV-Prüfung</legend>
+  <form method="get" action="{{ url_for('uvv_neu') }}">
+    <label for="fz_filter">Maschine suchen</label>
+    <input type="search" id="fz_filter" placeholder="Kennzeichen, Marke, Modell …" autocomplete="off" {{ 'autofocus' if request.args.get('waehlen') }}>
+    <select name="fahrzeug_id" id="fz_wahl" size="6" required style="margin-top:6px">
+      {% for f in fahrzeuge %}<option value="{{ f['id'] }}">{{ f['kennzeichen'] or '(ohne Kennzeichen)' }} – {{ f['marke'] }} {{ f['modell'] }}{% if f['kategorie'] %} · {{ f['kategorie'] }}{% endif %}</option>{% endfor %}
+    </select>
+    <p><button class="btn primaer gross" type="submit">📋 Prüfung starten</button></p>
+  </form>
+</fieldset>
+
+<form class="leiste" method="get">
+  <div><label for="q">Suche in durchgeführten Prüfungen</label><input class="such" type="search" id="q" name="q" value="{{ q }}"></div>
+  <button class="btn" type="submit">Suchen</button>
+  {% if q %}<a class="btn" href="{{ url_for('uvv_liste') }}">Zurücksetzen</a>{% endif %}
+</form>
+{% if rows %}
+<table class="liste">
+  <thead><tr><th>Datum</th><th>Maschine</th><th>Prüfer</th><th>Ergebnis</th><th>Nächste</th></tr></thead>
+  <tbody>
+  {% for u in rows %}
+    <tr class="zeile" onclick="location.href='{{ url_for('uvv_protokoll', id_=u['id']) }}'">
+      <td>{{ u['datum']|datum }}</td>
+      <td>{{ u['kennzeichen'] or '' }} {{ u['marke'] or '' }} {{ u['modell'] or '' }}</td>
+      <td>{{ u['pruefer'] }}</td>
+      <td>{% if u['ergebnis'] == 'ok' %}✅ ohne Mängel{% elif u['ergebnis'] == 'gesperrt' %}⛔ gesperrt{% else %}⚠️ Mängel{% endif %}</td>
+      <td>{{ u['naechste']|monat if u['naechste'] else '' }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<div class="leer">Noch keine UVV-Prüfungen.</div>{% endif %}
+<script>
+(() => {
+  const f = document.getElementById('fz_filter'), s = document.getElementById('fz_wahl');
+  const norm = t => t.toLowerCase().replace(/[\s\-]/g, '');
+  f.addEventListener('input', () => {
+    const q = norm(f.value); let erste = null;
+    for (const o of s.options) { const ja = !q || norm(o.text).includes(q); o.hidden = !ja; if (ja && !erste) erste = o; }
+    if (erste) s.value = erste.value;
+  });
+})();
+</script>
+{% endblock %}
