@@ -16,6 +16,10 @@
   <a class="btn" href="{{ rueck_ziel(("/fahrzeuge",)) or fz_liste_url(id) }}">Abbrechen</a>
   <div class="rechts">
     {% if id %}
+      {% set lu = uvv_fz[0] if uvv_fz else None %}
+      {% if lu %}<a class="btn" href="{{ url_for('uvv_protokoll', id_=lu['id']) }}" title="Letzte UVV-Prüfung öffnen">
+        {{ '✅' if lu['ergebnis'] == 'ok' else ('⛔' if lu['ergebnis'] == 'gesperrt' else '⚠️') }} UVV {{ lu['datum']|datum }}{% if lu['naechste'] %} · nächste {{ lu['naechste']|monat }}{% endif %}</a>{% endif %}
+      <a class="btn primaer" href="{{ url_for('uvv_neu', fahrzeug_id=id) }}">📋 UVV-Prüfung</a>
       <button class="btn gefahr" type="submit" formaction="{{ url_for('fahrzeug_loeschen', id_=id) }}" formnovalidate
               onclick="return confirm('Fahrzeug wirklich löschen? Die Nachweise bleiben erhalten.')">Löschen</button>
     {% endif %}
