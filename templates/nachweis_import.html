@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block titel %}Rechnungen importieren{% endblock %}
+{% block ueberschrift %}Rechnungs-PDF importieren{% endblock %}
+{% block inhalt %}
+{% if gesendet %}
+  {% if ergebnisse %}
+  <table class="liste">
+    <thead><tr><th>Datei</th><th>Rechnung</th><th>Fahrzeug</th><th>Datum</th><th class="r">Pos.</th><th>Ergebnis</th></tr></thead>
+    <tbody>
+    {% for e in ergebnisse %}
+      <tr>
+        <td>{{ e.datei }}</td><td>{{ e.rechnung_nr or '' }}</td><td>{{ e.kennzeichen or '' }}</td>
+        <td>{{ e.datum|datum if e.datum else '' }}</td><td class="r">{{ e.positionen or '' }}</td>
+        <td>
+          {% if e.status == 'neu' %}<strong>übernommen</strong> – <a href="{{ url_for('nachweis_bearbeiten', id_=e.nachweis_id) }}">Nachweis öffnen</a>
+          {% elif e.status == 'doppelt' %}schon vorhanden (übersprungen) – <a href="{{ url_for('nachweis_bearbeiten', id_=e.nachweis_id) }}">Nachweis öffnen</a>
+          {% else %}<span style="color:#b00020">Fehler: {{ e.fehler }}</span>{% endif %}
+          {% for h in e.hinweise %}<div class="hinweis">{{ h }}</div>{% endfor %}
+          {% for w in e.warnungen %}<div class="hinweis" style="color:#b00020">⚠ {{ w }}</div>{% endfor %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="fehler">Bitte mindestens eine PDF-Datei auswählen.</div>{% endif %}
+  <p><a class="btn primaer" href="{{ url_for('nachweise') }}">Zu den Nachweisen</a>
+     <a class="btn" href="{{ url_for('nachweise_import') }}">Weitere importieren</a></p>
+{% else %}
+<form method="post" enctype="multipart/form-data" style="max-width:640px">
+  <fieldset><legend>Rechnungen aus KFZ-Faktura (PDF)</legend>
+    <p>Mehrere Dateien auf einmal sind möglich.</p>
+    <input type="file" name="dateien" accept=".pdf,application/pdf" multiple required>
+    <p class="hinweis">Aus jeder Rechnung wird ein Nachweis mit allen Positionen (Datum = Ausstelldatum der Rechnung, km-Stand,
+      Preise) erzeugt und dem Fahrzeug (über Kennzeichen, sonst FIN) und dem Kunden zugeordnet. Fehlt beides,
+      wird es neu angelegt. Die Rechnungsnummer wird gemerkt – dieselbe Rechnung wird nicht doppelt übernommen.
+      Gescannte PDFs ohne Text können nicht gelesen werden.</p>
+  </fieldset>
+  <div class="fuss"><a class="btn" href="{{ url_for('nachweise') }}">Abbrechen</a>
+    <div class="rechts"><button class="btn primaer" type="submit">Importieren</button></div></div>
+</form>
+{% endif %}
+{% endblock %}

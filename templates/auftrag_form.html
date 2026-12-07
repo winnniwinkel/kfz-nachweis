@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block titel %}Auftrag{% endblock %}
+{% block ueberschrift %}Auftrag {{ 'bearbeiten' if id else 'anlegen' }}{% endblock %}
+{% block inhalt %}
+<form method="post" id="aform">
+  <div class="fuss fuss-oben">
+    <a class="btn" href="{{ url_for('auftraege') }}">Abbrechen</a>
+    <div class="rechts">
+      {% if id %}<button class="btn gefahr" type="submit" formaction="{{ url_for('auftrag_loeschen', id_=id) }}" formnovalidate
+                onclick="return confirm('Auftrag wirklich löschen?')">Löschen</button>
+        {% if a['status'] == 'offen' %}<button class="btn" type="submit" formaction="{{ url_for('auftrag_status', id_=id) }}" name="status" value="erledigt" formnovalidate
+                title="Ohne Nachweis abhaken">Erledigt (ohne Nachweis)</button>
+        {% else %}<button class="btn" type="submit" formaction="{{ url_for('auftrag_status', id_=id) }}" name="status" value="offen" formnovalidate>Wieder öffnen</button>{% endif %}
+      {% endif %}
+      <button class="btn" type="submit">Speichern</button>
+      <button class="btn primaer" type="submit" name="weiter" value="nachweis" title="Speichert den Auftrag und öffnet einen Nachweis mit diesen Angaben">Speichern &amp; als Nachweis fortführen</button>
+    </div>
+  </div>
+  {% if kopie %}<div class="infobox">Kopie der Arbeiten aus dem Nachweis vom {{ kopie['datum']|datum }} – bitte prüfen und mit „Speichern“ als neuen Auftrag anlegen.</div>{% endif %}
+  {% if a['status'] == 'erledigt' %}<div class="infobox">Erledigt{% if a['nachweis_id'] %} – <a href="{{ url_for('nachweis_bearbeiten', id_=a['nachweis_id']) }}">Nachweis {{ a['nachweis_id'] }}</a>{% endif %}</div>{% endif %}
+  <fieldset><legend>Auftrag</legend>
+    <div class="raster">
+      <div class="c8"><label for="titel">Was ist zu tun?</label><input type="text" id="titel" name="titel" value="{{ a['titel'] }}" required autofocus placeholder="z. B. Bremsen vorn erneuern"></div>
+      <div class="c4"><label for="faellig">Fällig bis (optional)</label><input type="date" id="faellig" name="faellig" value="{{ a['faellig'] or '' }}"></div>
+      <div class="c6"><label for="fahrzeug_id">Fahrzeug</label>
+        <select id="fahrzeug_id" name="fahrzeug_id">
+          <option value="">– noch keins –</option>
+          {% for f in fahrzeuge %}<option value="{{ f['id'] }}" {{ 'selected' if a['fahrzeug_id'] == f['id'] }}>{{ f['kennzeichen'] or '(ohne Kennzeichen)' }} – {{ f['marke'] }} {{ f['modell'] }}</option>{% endfor %}
+        </select></div>
+      <div class="c3"><label for="kunde_id">Kunde</label>
+        <select id="kunde_id" name="kunde_id">
+          <option value="">– vom Fahrzeug –</option>
+          {% for k in kunden %}<option value="{{ k['id'] }}" {{ 'selected' if a['kunde_id'] == k['id'] }}>{{ k['firma'] }}</option>{% endfor %}
+        </select></div>
+      <div class="c3"><label for="auftragsart">Auftragsart</label>
+        <input type="text" id="auftragsart" name="auftragsart" value="{{ a['auftragsart'] }}" list="arten" autocomplete="off">
+        <datalist id="arten">{% for x in auftragsarten %}<option value="{{ x }}">{% endfor %}</datalist></div>
+    </div>
+  </fieldset>
+  <fieldset class="tabellenmaske"><legend>Geplante Arbeiten / Teile (optional)</legend>
+    <table class="liste" id="pos">
+      <thead><tr><th style="width:150px">Art.-Nr.</th><th>Bezeichnung</th><th style="width:90px" class="r">Menge</th><th style="width:110px" class="r">E.-Preis</th><th style="width:40px"></th></tr></thead>
+      <tbody>
+      {% for p in pos %}
+        <tr><td><input type="text" name="art" value="{{ p['artnummer'] or '' }}"></td><td><input type="text" name="bez" value="{{ p['bezeichnung'] }}"></td>
+          <td><input class="zahl" type="text" name="menge" value="{{ p['menge']|round(2) }}"></td>
+          <td><input class="zahl" type="text" name="preis" value="{{ '%.2f'|format(p['einzelpreis']) }}"></td>
+          <td><button type="button" class="btn klein weg" title="Zeile entfernen">×</button></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p><button type="button" class="btn" id="plus">+ Zeile</button></p>
+  </fieldset>
+  <fieldset><legend>Lieferscheine</legend>
+    <div class="zeile-inline" style="flex-wrap:wrap">
+      <select id="ls_sel" style="min-width:320px">
+        <option value="">– Lieferschein wählen –</option>
+        {% for l in ls_offen %}<option value="{{ l['id'] }}">{{ l['nummer'] }} · {{ l['datum']|datum }} · {{ l['lieferant'] }} · {{ l['anzahl'] }} offene Pos.</option>{% endfor %}
+      </select>
+      <button type="button" class="btn" id="ls_zeigen">Positionen auswählen</button>
+      <button type="button" class="btn" id="ls_neu_laden" title="Liste neu laden, z. B. nach dem Import in einem anderen Tab">&#8635;</button>
+      <a class="btn" href="{{ url_for('lieferschein_import') }}" target="_blank">Lieferschein importieren</a>
+    </div>
+    <div id="ls_panel" hidden style="margin-top:10px; background:#fff; border:1px solid var(--rand); padding:8px 10px">
+      <div class="hinweis" style="margin-bottom:6px">Haken setzen, was zu diesem Auftrag gehört. Bei mehreren Stück kannst du die Menge verkleinern.</div>
+      <table class="liste" id="ls_tab"><tbody></tbody></table>
+      <div style="margin-top:8px"><button type="button" class="btn primaer" id="ls_uebernehmen">Ausgewählte einfügen</button>
+        <button type="button" class="btn" id="ls_zu">Schließen</button></div>
+    </div>
+    <div id="ls_eingefuegt" class="hinweis" style="margin-top:6px"></div>
+    <div class="hinweis">Die Teile werden als Positionen eingefügt (Preis = Einkaufspreis laut Lieferschein). Dem Lieferschein zugeordnet werden sie erst im Nachweis.</div>
+  </fieldset>
+  <fieldset><legend>Notiz</legend><textarea name="notiz" rows="4" placeholder="Details, Absprachen, Teile bestellt …">{{ a['notiz'] }}</textarea>
+    <p class="hinweis">Die Notiz kommt beim Fortführen in die Bemerkung des Nachweises.</p></fieldset>
+</form>
+<script>
+const tb = document.querySelector('#pos tbody');
+const num = s => parseFloat(String(s).replace(',', '.')) || 0;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const fmt = x => String(Math.round(x * 1000) / 1000).replace('.', ',');
+function zeile() {
+  const tr = document.createElement('tr');
+  tr.innerHTML = '<td><input type="text" name="art"></td><td><input type="text" name="bez"></td><td><input class="zahl" type="text" name="menge" value="1"></td>'
+    + '<td><input class="zahl" type="text" name="preis" value="0.00"></td><td><button type="button" class="btn klein weg">×</button></td>';
+  tb.appendChild(tr); tr.querySelector('input').focus(); return tr;
+}
+document.getElementById('plus').onclick = zeile;
+tb.addEventListener('click', e => { if (e.target.classList.contains('weg')) e.target.closest('tr').remove(); });
+if (!tb.children.length) zeile();
+// ---- Lieferscheine: Positionen auswählen und einfügen ----
+const lsSel = document.getElementById('ls_sel'), lsPanel = document.getElementById('ls_panel'), lsTab = document.querySelector('#ls_tab tbody');
+let lsAktuell = [];
+document.getElementById('ls_zeigen').onclick = async () => {
+  const id = lsSel.value; if (!id) return;
+  lsAktuell = await (await fetch('/api/lieferschein/' + id)).json();
+  lsTab.innerHTML = '';
+  lsAktuell.forEach((p, i) => {
+    const tr = document.createElement('tr'); tr.dataset.i = i;
+    tr.innerHTML = `<td style="width:30px"><input type="checkbox" class="lsck" checked></td><td>${esc(p.art ? p.art + ' – ' : '')}${esc(p.bez)}</td>
+      <td style="width:190px" class="r">Menge <input class="zahl lsm" type="text" value="${fmt(p.rest)}" style="width:70px"> <span class="hinweis">von ${fmt(p.rest)}</span></td>
+      <td class="r" style="width:90px">${Number(p.preis).toFixed(2)} €</td>`;
+    lsTab.appendChild(tr);
+  });
+  lsPanel.hidden = false;
+};
+document.getElementById('ls_zu').onclick = () => { lsPanel.hidden = true; };
+document.getElementById('ls_uebernehmen').onclick = () => {
+  let n = 0;
+  lsTab.querySelectorAll('tr').forEach(tr => {
+    if (!tr.querySelector('.lsck').checked) return;
+    const p = lsAktuell[+tr.dataset.i], m = Math.min(num(tr.querySelector('.lsm').value), p.rest); if (m <= 0) return;
+    let z = [...tb.querySelectorAll('tr')].find(r => !r.querySelector('input[name=bez]').value.trim() && !r.querySelector('input[name=art]').value.trim());
+    if (!z) z = zeile();
+    z.querySelector('input[name=bez]').value = p.bez;
+    z.querySelector('input[name=art]').value = p.art || '';
+    z.querySelector('input[name=menge]').value = fmt(m);
+    z.querySelector('input[name=preis]').value = Number(p.preis).toFixed(2);
+    n++;
+  });
+  if (!n) return;
+  const nr = lsSel.selectedOptions[0] ? lsSel.selectedOptions[0].textContent.split(' · ')[0] : '';
+  lsPanel.hidden = true; lsSel.value = '';
+  document.getElementById('ls_eingefuegt').insertAdjacentHTML('afterbegin', `<div>&#10003; ${n} Position(en) aus Lieferschein <strong>${esc(nr)}</strong> eingefügt</div>`);
+};
+document.getElementById('ls_neu_laden').onclick = async () => {
+  const liste = await (await fetch('/api/lieferscheine')).json();
+  lsSel.innerHTML = '<option value="">– Lieferschein wählen –</option>' + liste.map(l =>
+    `<option value="${l.id}">${esc(l.nummer)} · ${l.datum.split('-').reverse().join('.')} · ${esc(l.lieferant)} · ${l.anzahl} offene Pos.</option>`).join('');
+};
+document.getElementById('titel').focus();
+</script>
+{% endblock %}

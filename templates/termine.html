@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% macro tabelle(eintraege) %}
+<table class="liste">
+  <thead><tr><th style="width:90px">Termin</th><th>Art</th><th class="r" style="width:80px">Fz.-Nr.</th><th>Kennzeichen</th><th>Fahrzeug</th><th>Kategorie</th><th>Notiz</th></tr></thead>
+  <tbody>
+  {% for t in eintraege %}
+    <tr class="zeile" onclick="location.href='{{ url_for('fahrzeug_bearbeiten', id_=t['fid']) }}'">
+      <td><strong>{{ t['datum']|termin(t['art']) }}</strong></td><td>{{ t['art'] }}</td><td class="r">{{ t['fz_nr'] }}</td>
+      <td>{{ t['kennzeichen'] }}</td><td>{{ t['marke'] }} {{ t['modell'] }}</td><td>{{ t['kategorie'] }}</td><td>{{ t['notiz'] }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+{% block titel %}Termine {{ monat_name }}{% endblock %}
+{% block ueberschrift %}Termine{% endblock %}
+{% block inhalt %}
+<div class="leiste nodruck">
+  <a class="btn" href="{{ url_for('termine', monat=vor, alle='1' if alle else None) }}">‹ {{ vor|monat }}</a>
+  <a class="btn" href="{{ url_for('termine', alle='1' if alle else None) }}" {{ 'disabled' if ist_heute }}>Dieser Monat</a>
+  <a class="btn" href="{{ url_for('termine', monat=nach, alle='1' if alle else None) }}">{{ nach|monat }} ›</a>
+  <label style="margin:0 0 0 14px; display:flex; gap:6px; align-items:center">
+    <input type="checkbox" onchange="location.href='{{ url_for('termine', monat=monat) }}' + (this.checked ? '&alle=1' : '')" {{ 'checked' if alle }}>
+    auch {{ inaktiv }} anzeigen
+  </label>
+  <a class="btn" style="margin-left:auto" href="{{ url_for('kategorien_einstellungen') }}">Kategorien ohne HU …</a>
+  <button class="btn" onclick="window.print()">Drucken</button>
+</div>
+
+<h2 style="margin:6px 0 10px">{{ monat_name }} – {{ im_monat|length }} Termin(e)</h2>
+{% if im_monat %}{{ tabelle(im_monat) }}{% else %}<div class="leer">Keine Termine in diesem Monat.</div>{% endif %}
+
+{% if ueberfaellig %}
+<details class="gruppe" style="margin-top:22px" {{ 'open' if ist_heute }}>
+  <summary><strong>Überfällig</strong> (vor {{ heute_monat }})<span class="anz">{{ ueberfaellig|length }} Termin(e)</span></summary>
+  {{ tabelle(ueberfaellig) }}
+</details>
+<div class="hinweis nodruck">Termine ohne Tagesangabe gelten für den ganzen Monat. Erledigte Termine bitte am Fahrzeug auf das neue Datum setzen (HU: „+1 Jahr“ / „+2 Jahre“).</div>
+{% endif %}
+{% endblock %}

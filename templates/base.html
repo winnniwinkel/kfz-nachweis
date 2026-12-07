@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titel %}KFZ-Nachweis{% endblock %}</title>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon-32.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+  <meta name="theme-color" content="#1f5fa8">
+  <meta name="apple-mobile-web-app-title" content="KFZ-Nachweis">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="kopf">
+    <span class="logo">KFZ&#8209;Nachweis</span>
+    <nav>
+      <a href="{{ url_for('fahrzeuge') }}" class="{{ 'aktiv' if request.endpoint in ('fahrzeuge','fahrzeug_neu','fahrzeug_bearbeiten') }}">Fahrzeuge</a>
+      <a href="{{ url_for('termine') }}" class="{{ 'aktiv' if request.endpoint == 'termine' }}">Termine</a>
+      <a href="{{ url_for('kunden') }}" class="{{ 'aktiv' if request.endpoint in ('kunden','kunde_neu','kunde_bearbeiten') }}">Kunden</a>
+      <a href="{{ url_for('artikel_liste') }}" class="{{ 'aktiv' if request.endpoint and request.endpoint.startswith('artikel') }}">Artikel</a>
+      <a href="{{ url_for('dokumente_liste') }}" class="{{ 'aktiv' if request.endpoint == 'dokumente_liste' }}">Dokumente</a>
+      <a href="{{ url_for('lieferscheine_liste') }}" class="{{ 'aktiv' if request.endpoint in ('lieferscheine_liste','lieferschein_import') }}">Lieferscheine{% if offene_lieferscheine %} <span class="badge">{{ offene_lieferscheine }}</span>{% endif %}</a>
+      <a href="{{ url_for('filterlager_liste') }}" class="{{ 'aktiv' if request.endpoint and request.endpoint.startswith('filterlager') }}">Filterlager</a>
+      <a href="{{ url_for('etiketten_liste') }}" class="{{ 'aktiv' if request.endpoint == 'etiketten_liste' }}">Etiketten{% if offene_etiketten %} <span class="badge">{{ offene_etiketten }}</span>{% endif %}</a>
+      <a href="{{ url_for('auftraege') }}" class="{{ 'aktiv' if request.endpoint in ('auftraege','auftrag_neu','auftrag_bearbeiten') }}">Aufträge{% if offene_auftraege %} <span class="badge">{{ offene_auftraege }}</span>{% endif %}</a>
+      <a href="{{ url_for('nachweise') }}" class="{{ 'aktiv' if request.endpoint in ('nachweise','nachweis_neu','nachweis_bearbeiten') }}">Nachweise</a>
+    </nav>
+    <h1>{% block ueberschrift %}{% endblock %}</h1>
+    {% if auth_aktiv %}<form method="post" action="{{ url_for('abmelden') }}" style="margin:0 0 0 18px"><button class="btn klein" type="submit" title="Abmelden">Abmelden</button></form>{% endif %}
+  </header>
+  <main>
+    {% block inhalt %}{% endblock %}
+  </main>
+<script>
+/* Monatsfelder (data-monat): Anzeige MM/JJJJ, gespeichert wird intern JJJJ-MM */
+(function () {
+  var wert = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+  function zuAnz(v) { var m = /^(\d{4})-(\d{2})$/.exec(v || ""); return m ? m[2] + "/" + m[1] : ""; }
+  function zuIso(t) {
+    t = t.trim(); if (t === "") return "";
+    var m = /^(\d{1,2})\s*[\/.\-]\s*(\d{4}|\d{2})$/.exec(t); if (!m) return null;
+    var mo = +m[1], j = m[2].length === 2 ? 2000 + +m[2] : +m[2];
+    return (mo < 1 || mo > 12) ? null : j + "-" + String(mo).padStart(2, "0");
+  }
+  function init(el) {
+    if (el.dataset.fertig) return; el.dataset.fertig = "1";
+    var anz = document.createElement("input");
+    anz.type = "text"; anz.inputMode = "numeric"; anz.placeholder = "MM/JJJJ"; anz.maxLength = 7; anz.autocomplete = "off";
+    anz.className = el.className; anz.style.cssText = el.style.cssText; if (el.id) anz.id = el.id + "_anz";
+    var start = el.value;
+    el.type = "hidden"; el.parentNode.insertBefore(anz, el);
+    var lab = el.id && document.querySelector('label[for="' + el.id + '"]'); if (lab) lab.htmlFor = anz.id;
+    Object.defineProperty(el, "value", {
+      get: function () { return wert.get.call(el); },
+      set: function (v) { wert.set.call(el, v); anz.value = zuAnz(v); }
+    });
+    anz.value = zuAnz(start);
+    anz.addEventListener("input", function (e) {
+      if (/^\d{2}$/.test(anz.value) && !/^delete/.test(e.inputType || "")) anz.value += "/";
+      var i = zuIso(anz.value);
+      anz.setCustomValidity(i === null ? "Bitte Monat/Jahr eingeben, z. B. 09/2027" : "");
+      if (i !== null) { wert.set.call(el, i); el.dispatchEvent(new Event("input", {bubbles: true})); }
+    });
+    anz.addEventListener("blur", function () { var i = zuIso(anz.value); if (i) anz.value = zuAnz(i); });
+  }
+  window.monatsfelder = function (wurzel) { (wurzel || document).querySelectorAll("input[data-monat]").forEach(init); };
+  window.monatsfelder();
+})();
+</script>
+<script>
+/* Meldungen (?etikett=…&meldung=…) nur einmal zeigen: beim Aktualisieren nicht erneut anzeigen */
+(function () {
+  try {
+    var u = new URL(location.href);
+    if (u.searchParams.has("meldung") || u.searchParams.has("etikett")) {
+      u.searchParams.delete("meldung"); u.searchParams.delete("etikett");
+      history.replaceState(null, "", u.pathname + (u.search || "") + u.hash);
+    }
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>

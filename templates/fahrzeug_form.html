@@ -1,0 +1,328 @@
+{% extends "base.html" %}
+{% macro v(name, default='') %}{{ f[name] if f and f[name] is not none else default }}{% endmacro %}
+{% macro optionen(liste, name) %}
+  {% set cur = f[name] if f and f[name] is not none else '' %}
+  {% for o in liste %}<option value="{{ o }}" {{ 'selected' if o == cur }}>{{ o }}</option>{% endfor %}
+  {% if cur and cur not in liste %}<option value="{{ cur }}" selected>{{ cur }}</option>{% endif %}
+{% endmacro %}
+{% block titel %}Fahrzeug bearbeiten{% endblock %}
+{% block ueberschrift %}Fahrzeug bearbeiten{% endblock %}
+{% block inhalt %}
+{% if fehler %}<div class="fehler">{{ fehler }}</div>{% endif %}
+<p><a class="btn" href="{{ rueck_ziel(("/fahrzeuge",)) or fz_liste_url(id) }}">&larr; Zurück</a></p>
+<form method="post" id="fzform">
+  <input type="hidden" name="zurueck" value="{{ rueck_ziel(("/fahrzeuge",)) }}">
+  <div class="fuss fuss-oben">
+  <a class="btn" href="{{ rueck_ziel(("/fahrzeuge",)) or fz_liste_url(id) }}">Abbrechen</a>
+  <div class="rechts">
+    {% if id %}
+      <button class="btn gefahr" type="submit" formaction="{{ url_for('fahrzeug_loeschen', id_=id) }}" formnovalidate
+              onclick="return confirm('Fahrzeug wirklich löschen? Die Nachweise bleiben erhalten.')">Löschen</button>
+    {% endif %}
+    <button class="btn primaer" type="submit">OK</button>
+  </div>
+</div>
+
+<div class="maske">
+
+  <!-- ============ linke Seite ============ -->
+  <div>
+    <fieldset><legend>Fahrzeug</legend>
+      <div class="raster">
+        <div class="c4"><label for="fz_nr">int. Fz.-Nr.</label>
+          <input class="zahl" type="number" min="0" id="fz_nr" name="fz_nr" value="{{ v('fz_nr', 0) }}"
+                 title="0 = nächste freie Nummer in der Kategorie"></div>
+        <div class="c8"><label for="kennzeichen">Kennzeichen</label>
+          <input type="text" id="kennzeichen" name="kennzeichen" value="{{ v('kennzeichen') }}" autofocus style="text-transform:uppercase"></div>
+        <div class="c6"><label for="hsn">HSN (zu 2.1)</label><input type="text" id="hsn" name="hsn" value="{{ v('hsn') }}" maxlength="4"></div>
+        <div class="c6"><label for="tsn">TSN (zu 2.2)</label><input type="text" id="tsn" name="tsn" value="{{ v('tsn') }}" maxlength="3"></div>
+        <div class="c6"><label for="marke">Marke</label><input type="text" id="marke" name="marke" value="{{ v('marke') }}"></div>
+        <div class="c6"><label for="modell">Modell</label><input type="text" id="modell" name="modell" value="{{ v('modell') }}"></div>
+        <div class="c6"><label for="fz_klasse">Fz.-Klasse</label>
+          <select id="fz_klasse" name="fz_klasse">{{ optionen(fz_klassen, 'fz_klasse') }}</select></div>
+        <div class="c6"><label for="kategorie">Kategorie</label>
+          <input type="text" id="kategorie" name="kategorie" value="{{ v('kategorie') }}" list="kategorien" autocomplete="off">
+          <datalist id="kategorien">{% for k in kategorien %}<option value="{{ k }}">{% endfor %}</datalist></div>
+        <div class="c12" style="grid-column: span 12">
+          <label for="fin">Fz.-Ident.-Nr. (FIN)</label>
+          <div class="zeile-inline">
+            <input type="text" id="fin" name="fin" value="{{ v('fin') }}" maxlength="20" style="text-transform:uppercase">
+            <button type="button" class="btn" id="finbtn">FIN auswerten</button>
+          </div>
+          <div id="fininfo" class="infobox" hidden></div>
+        </div>
+        <div class="c4"><label for="erstzulassung">Erstzulassung</label><input type="date" id="erstzulassung" name="erstzulassung" value="{{ v('erstzulassung') }}"></div>
+        <div class="c2"><label>Alter</label><div class="alter" id="alter">–</div></div>
+        <div class="c3"><label for="hubraum">Hubraum (ccm)</label><input class="zahl" type="number" min="0" id="hubraum" name="hubraum" value="{{ v('hubraum', 0) }}"></div>
+        <div class="c3"><label for="ps">PS</label><input class="zahl" type="number" min="0" id="ps" name="ps" value="{{ v('ps', 0) }}"></div>
+        <div class="c3"><label for="kw">KW</label><input class="zahl" type="number" min="0" id="kw" name="kw" value="{{ v('kw', 0) }}"></div>
+        <div class="c4"><label for="tachostand">Tachostand</label><input class="zahl" type="number" min="0" id="tachostand" name="tachostand" value="{{ v('tachostand', 0) }}"></div>
+        <div class="c4"><label for="km_stand">tatsächl. km-Stand</label><input class="zahl" type="number" min="0" id="km_stand" name="km_stand" value="{{ v('km_stand', 0) }}"></div>
+      </div>
+    </fieldset>
+
+    <fieldset><legend>Halter</legend>
+      <div class="raster">
+        <div class="c9"><label for="kunde_id">Kunde</label>
+          <select id="kunde_id" name="kunde_id">
+            <option value="">– kein Halter –</option>
+            {% for k in kunden %}<option value="{{ k['id'] }}" {{ 'selected' if f and f['kunde_id'] == k['id'] }}>{{ k['firma'] }}{% if k['ort'] %}, {{ k['ort'] }}{% endif %}</option>{% endfor %}
+          </select></div>
+        <div class="c3"><label>&nbsp;</label><a class="btn" href="{{ url_for('kunde_neu') }}" target="_blank">+ Neuer Kunde</a></div>
+      </div>
+      <div class="hinweis">Neuer Kunde öffnet sich in einem neuen Tab – danach diese Seite neu laden.</div>
+    </fieldset>
+  </div>
+
+  <!-- ============ rechte Seite ============ -->
+  <div>
+    <fieldset><legend>weitere Daten</legend>
+      <div class="raster">
+        <div class="c12" style="grid-column: span 12">
+          <label style="display:flex; gap:6px; align-items:center; margin-bottom:6px">
+            <input type="checkbox" id="keine_hu" name="keine_hu" value="1" {{ 'checked' if f and f['keine_hu'] }}>
+            Keine HU (TÜV) erforderlich
+            {% if f and f['kategorie'] in kat_ohne_hu %}<span class="hinweis" style="margin:0">– gilt schon für die ganze Kategorie „{{ f['kategorie'] }}“</span>{% endif %}
+          </label></div>
+        <div class="c12" style="grid-column: span 12" id="hufeld"><label for="hu">HU (Monat/Jahr)</label>
+          <div class="zeile-inline">
+            <input type="text" data-monat inputmode="numeric" placeholder="MM/JJJJ" id="hu" name="hu" value="{{ v('hu') }}" style="max-width:170px">
+            <button type="button" class="btn" data-hu="24">+2 Jahre</button>
+            <button type="button" class="btn" data-hu="12">+1 Jahr</button>
+          </div></div>
+        <div class="c6"><label for="reifen1">Reifen 1</label><input type="text" id="reifen1" name="reifen1" value="{{ v('reifen1') }}"></div>
+        <div class="c6"><label for="reifen2">Reifen 2</label><input type="text" id="reifen2" name="reifen2" value="{{ v('reifen2') }}"></div>
+        <div class="c6"><label for="rdks">RDKS</label><select id="rdks" name="rdks">{{ optionen(rdks, 'rdks') }}</select></div>
+        <div class="c6"><label for="motorcode">Motorcode</label><input type="text" id="motorcode" name="motorcode" value="{{ v('motorcode') }}"></div>
+        <div class="c6"><label for="kraftstoff">Kraftstoff</label><select id="kraftstoff" name="kraftstoff">{{ optionen(kraftstoff, 'kraftstoff') }}</select></div>
+        <div class="c3"><label for="kat">KAT</label><select id="kat" name="kat">{{ optionen(ja_nein, 'kat') }}</select></div>
+        <div class="c3"><label for="plakette">Plakette</label><select id="plakette" name="plakette">{{ optionen(plakette, 'plakette') }}</select></div>
+        <div class="c6"><label for="emission">Emissionsklasse</label><select id="emission" name="emission">{{ optionen(emission, 'emission') }}</select></div>
+        <div class="c6"><label for="getriebe">Getriebe</label><select id="getriebe" name="getriebe">{{ optionen(getriebe, 'getriebe') }}</select></div>
+      </div>
+    </fieldset>
+    <fieldset class="tabellenmaske"><legend>Termine SP / §57b</legend>
+      <table class="liste" id="termintab">
+        <thead><tr><th>Art</th><th style="width:150px">Datum</th><th>Notiz</th><th style="width:40px"></th></tr></thead>
+        <tbody>
+        {% for t in termine %}
+          <tr>
+            <td><input type="text" name="t_art" value="{{ t['art'] }}" list="terminarten" autocomplete="off"></td>
+            <td><input type="text" name="t_datum" value="{{ t['datum']|termin(t['art']) }}" placeholder="MM/JJJJ" pattern="\d{1,2}[./-]\d{4}|\d{1,2}\.\d{1,2}\.\d{2,4}" title="Monat/Jahr (09/2027), bei §57b mit Tag (21.10.2026)" style="max-width:130px"></td>
+            <td><input type="text" name="t_notiz" value="{{ t['notiz'] }}"></td>
+            <td><button type="button" class="btn klein weg" title="Termin entfernen">×</button></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <datalist id="terminarten">{% for a in termin_arten %}<option value="{{ a }}">{% endfor %}</datalist>
+      <p><button type="button" class="btn" id="neutermin">+ Termin</button></p>
+    </fieldset>
+    <fieldset><legend>Notiz</legend>
+      <textarea name="notiz" rows="9">{{ v('notiz') }}</textarea>
+    </fieldset>
+  </div>
+</div>
+
+{% if id %}
+<fieldset><legend>Historie – durchgeführte Arbeiten</legend>
+  {% if historie %}
+  <table class="liste">
+    <thead><tr><th>Datum</th><th>Art</th><th class="r">km-Stand</th><th>Bemerkung</th><th class="r">Positionen</th><th></th></tr></thead>
+    <tbody>
+    {% for h in historie %}
+      <tr class="zeile" onclick="location.href='{{ url_for('nachweis_bearbeiten', id_=h['id']) }}'">
+        <td>{{ h['datum']|datum }}</td><td>{{ h['auftragsart'] }}</td><td class="r">{{ h['km_stand'] }}</td>
+        <td>{{ h['bemerkung'] }}</td><td class="r">{{ h['anzahl'] }}</td>
+        <td style="white-space:nowrap"><a class="btn klein" href="{{ url_for('nachweis_druck', id_=h['id']) }}" onclick="event.stopPropagation()">Drucken</a>
+          <a class="btn klein" href="{{ url_for('auftrag_neu', aus_nachweis=h['id']) }}" onclick="event.stopPropagation()" title="Neuer Auftrag mit denselben Arbeiten und Teilen">Als Auftrag</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="hinweis">Noch keine Nachweise zu diesem Fahrzeug.</div>{% endif %}
+  <p><a class="btn" href="{{ url_for('nachweis_neu', fahrzeug_id=id) }}">+ Neuer Nachweis für dieses Fahrzeug</a>
+     <a class="btn" href="{{ url_for('auftrag_neu', fahrzeug_id=id) }}">+ Auftrag für dieses Fahrzeug</a></p>
+</fieldset>
+{% endif %}
+
+</form>
+
+<fieldset id="schein"><legend>Fahrzeugschein (Zulassungsbescheinigung Teil I)</legend>
+  {% if id %}
+    {% if scheine %}
+    <table class="liste">
+      <tbody>
+      {% for s in scheine %}
+        <tr><td><a href="{{ url_for('schein_ansehen', sid=s['id']) }}" target="_blank">{{ s['dateiname'] }}</a>
+              <span class="hinweis">· hochgeladen {{ s['erstellt'][:10]|datum }}</span></td>
+            <td style="width:330px" class="r">
+              <button type="button" class="btn klein schein-lesen" data-id="{{ s['id'] }}">Daten auslesen</button>
+              <form method="post" action="{{ url_for('schein_loeschen', sid=s['id']) }}" style="display:inline"
+                    onsubmit="return confirm('Fahrzeugschein-Datei entfernen?')"><button class="btn klein gefahr" type="submit">Entfernen</button></form></td></tr>
+        <tr><td colspan="2">{% if s['datei'].endswith('.pdf') %}<a class="btn klein" href="{{ url_for('schein_ansehen', sid=s['id']) }}" target="_blank">PDF öffnen</a>
+            {% else %}<a href="{{ url_for('schein_ansehen', sid=s['id']) }}" target="_blank"><img src="{{ url_for('schein_ansehen', sid=s['id']) }}" alt="Fahrzeugschein" style="max-width:420px; max-height:260px; border:1px solid var(--rand)"></a>{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<div class="hinweis">Noch kein Fahrzeugschein hinterlegt.</div>{% endif %}
+    <div id="schein_ergebnis" class="infobox" hidden style="margin-top:8px"></div>
+    <form method="post" action="{{ url_for('schein_hochladen', id_=id) }}" enctype="multipart/form-data" class="zeile-inline" style="margin-top:8px">
+      <input type="file" name="scheine" accept=".pdf,.jpg,.jpeg,.png,.webp,image/*" multiple required>
+      <button class="btn primaer" type="submit">Hochladen</button>
+    </form>
+    <div class="hinweis">PDF oder Foto/Scan (auch Vorder- und Rückseite einzeln). „Daten auslesen“ liest FIN, HSN/TSN, Marke, Modell, Erstzulassung, Kennzeichen, Hubraum, kW und Kraftstoff – du kannst die Werte vor dem Übernehmen prüfen; gespeichert wird erst mit „OK“ oben.</div>
+  {% else %}<div class="hinweis">Bitte das Fahrzeug zuerst speichern (OK) – danach kannst du hier den Fahrzeugschein hochladen.</div>{% endif %}
+</fieldset>
+
+<fieldset id="dokumente"><legend>Dokumente (Ersatzteilliste, Anleitung, Wartungsplan …)</legend>
+  {% if id %}
+    {% if request.args.get('etikett') %}<div class="{{ 'fehler' if request.args.get('etikett') == 'fehler' else 'infobox' }}"{% if request.args.get('etikett') == 'ok' %} style="border-left-color: var(--gruen)"{% endif %}>{{ request.args.get('meldung') }}</div>{% endif %}
+    {% if dokumente %}
+    <table class="liste"><tbody>
+      {% for d in dokumente %}
+        <tr><td style="width:190px">{{ d['art'] }}</td>
+            <td><a href="{{ url_for('dokument_ansehen', did=d['id']) }}" target="_blank"><strong>{{ d['titel'] }}</strong></a>
+                <span class="hinweis">· {{ d['dateiname'] }} · {{ d['groesse']|groesse }} · {{ d['erstellt'][:10]|datum }}</span></td>
+            <td class="r" style="white-space:nowrap">
+              <a class="btn klein" href="{{ url_for('dokument_ansehen', did=d['id']) }}" target="_blank">Öffnen</a>
+              <a class="btn klein" href="{{ url_for('dokument_ansehen', did=d['id'], download=1) }}">Laden</a>
+              <button class="btn klein gefahr" type="submit" form="dokloesch{{ d['id'] }}"
+                      onclick="return confirm('Dokument wirklich löschen?')">Löschen</button></td></tr>
+      {% endfor %}
+    </tbody></table>
+    {% else %}<div class="hinweis">Noch keine Dokumente zu diesem Fahrzeug.</div>{% endif %}
+    {% if dok_aehnlich %}
+    <details style="margin-top:8px"><summary class="hinweis" style="cursor:pointer">Dokumente von Fahrzeugen gleichen Modells ({{ dok_aehnlich|length }})</summary>
+      <table class="liste"><tbody>
+        {% for d in dok_aehnlich %}
+          <tr><td style="width:190px">{{ d['art'] }}</td>
+              <td><a href="{{ url_for('dokument_ansehen', did=d['id']) }}" target="_blank">{{ d['titel'] }}</a>
+                  <span class="hinweis">· bei {{ d['kennzeichen'] or 'Fahrzeug ohne Kennzeichen' }}</span></td></tr>
+        {% endfor %}
+      </tbody></table>
+    </details>
+    {% endif %}
+    <p style="margin-top:8px"><a class="btn primaer" href="{{ url_for('service_nachweis', id_=id) }}">🔧 Externen Service erfassen / Nachweis einscannen</a>
+      <span class="hinweis">wenn ein Service von einer Fremdfirma gemacht wurde</span></p>
+    <div class="raster" style="margin-top:10px">
+      <div class="c4"><label for="dk_art">Art</label>
+        <select id="dk_art" name="art" form="dokupload">{% for a in dok_arten %}<option>{{ a }}</option>{% endfor %}</select></div>
+      <div class="c8"><label for="dk_titel">Titel (optional)</label>
+        <input type="text" id="dk_titel" name="titel" form="dokupload" placeholder="z. B. Ersatzteilliste {{ v('marke') }} {{ v('modell') }}"></div>
+      <div class="c12" style="grid-column: span 12">
+        <input type="file" name="dateien" form="dokupload" multiple required
+               accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.doc,.docx,.xls,.xlsx,.odt,.ods,.txt,.csv,.zip">
+        <button class="btn primaer" type="submit" form="dokupload">Hochladen</button></div>
+    </div>
+    <div class="hinweis">PDF, Bilder, Word, Excel, OpenOffice, TXT, CSV oder ZIP, mehrere Dateien auf einmal. Alle Dokumente findest du auch unter „Dokumente“ im Menü.</div>
+  {% else %}<div class="hinweis">Bitte das Fahrzeug zuerst speichern (OK) – danach kannst du hier Dokumente hinterlegen.</div>{% endif %}
+</fieldset>
+{% if id %}
+<form id="dokupload" method="post" action="{{ url_for('dokument_hochladen') }}" enctype="multipart/form-data">
+  <input type="hidden" name="fahrzeug_id" value="{{ id }}"><input type="hidden" name="weiter" value="{{ url_for('fahrzeug_bearbeiten', id_=id) }}#dokumente">
+</form>
+{% for d in dokumente %}<form id="dokloesch{{ d['id'] }}" method="post" action="{{ url_for('dokument_loeschen', did=d['id']) }}">
+  <input type="hidden" name="weiter" value="{{ url_for('fahrzeug_bearbeiten', id_=id) }}#dokumente"></form>{% endfor %}
+{% endif %}
+
+<script>
+const $ = id => document.getElementById(id);
+
+// Fahrzeugschein auslesen und Werte in die Maske übernehmen
+const SCHEIN_NAMEN = {fin: 'FIN', kennzeichen: 'Kennzeichen', erstzulassung: 'Erstzulassung', hsn: 'HSN', tsn: 'TSN', marke: 'Marke',
+  modell: 'Modell', hubraum: 'Hubraum', kw: 'kW', ps: 'PS', kraftstoff: 'Kraftstoff'};
+document.querySelectorAll('.schein-lesen').forEach(b => b.addEventListener('click', async () => {
+  const box = $('schein_ergebnis'); box.hidden = false; box.textContent = 'Wird gelesen … (bei Fotos kann das einige Sekunden dauern)';
+  let r; try { r = await (await fetch('/schein/' + b.dataset.id + '/auslesen', {method: 'POST'})).json(); } catch (e) { r = {fehler: 'Fehler beim Auslesen'}; }
+  if (r.fehler) { box.textContent = r.fehler; return; }
+  const felder = Object.entries(r.felder);
+  if (!felder.length) { box.textContent = 'Es konnten keine Daten erkannt werden. Tipp: gerades, scharfes Foto bzw. Scan in guter Qualität.'; return; }
+  box.innerHTML = '<strong>Erkannt – bitte prüfen:</strong><table class="liste" style="margin:6px 0">' + felder.map(([k, v]) =>
+    `<tr><td style="width:30px"><input type="checkbox" class="sx" data-k="${k}" checked></td><td style="width:150px">${SCHEIN_NAMEN[k] || k}${(r.unsicher || []).includes(k) ? ' <span class="fehler" style="padding:1px 5px">unsicher</span>' : ''}</td>` +
+    `<td><input type="text" class="sw" data-k="${k}" value="${String(v).replace(/"/g, '&quot;')}" style="width:100%"></td></tr>`).join('') +
+    '</table><button type="button" class="btn primaer" id="schein_uebernehmen">Ausgewählte in die Maske übernehmen</button>';
+  $('schein_uebernehmen').addEventListener('click', () => {
+    box.querySelectorAll('.sx').forEach(c => { if (!c.checked) return;
+      const el = $(c.dataset.k), w = box.querySelector(`.sw[data-k="${c.dataset.k}"]`).value; if (!el) return;
+      el.value = w; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); });
+    box.textContent = 'Übernommen – bitte oben mit „OK“ speichern.';
+  });
+}));
+
+// Alter aus Erstzulassung
+function alter() {
+  const v = $('erstzulassung').value;
+  if (!v) { $('alter').textContent = '–'; return; }
+  const d = new Date(v), h = new Date();
+  let j = h.getFullYear() - d.getFullYear();
+  if (h.getMonth() < d.getMonth() || (h.getMonth() === d.getMonth() && h.getDate() < d.getDate())) j--;
+  $('alter').textContent = j >= 0 ? j + ' Jahre' : '–';
+}
+$('erstzulassung').addEventListener('input', alter); alter();
+
+// PS <-> KW
+const F = 0.73549875;
+$('ps').addEventListener('change', () => { const p = parseFloat($('ps').value); if (p > 0) $('kw').value = Math.round(p * F); });
+$('kw').addEventListener('change', () => { const k = parseFloat($('kw').value); if (k > 0) $('ps').value = Math.round(k / F); });
+
+// HU verschieben
+document.querySelectorAll('[data-hu]').forEach(b => b.addEventListener('click', () => {
+  let m, j;
+  const cur = $('hu').value;
+  if (cur) { [j, m] = cur.split('-').map(Number); } else { const h = new Date(); j = h.getFullYear(); m = h.getMonth() + 1; }
+  const gesamt = j * 12 + (m - 1) + Number(b.dataset.hu);
+  $('hu').value = Math.floor(gesamt / 12) + '-' + String(gesamt % 12 + 1).padStart(2, '0');
+}));
+
+// HU-Feld ausgrauen, wenn keine HU nötig ist
+function huUmschalten() {
+  const aus = $('keine_hu').checked;
+  $('hufeld').style.opacity = aus ? .45 : 1;
+  $('hufeld').querySelectorAll('input, button').forEach(el => el.disabled = false);
+}
+$('keine_hu').addEventListener('change', huUmschalten); huUmschalten();
+
+// weitere Termine
+const ttb = document.querySelector('#termintab tbody');
+$('neutermin').addEventListener('click', () => {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td><input type="text" name="t_art" list="terminarten" autocomplete="off"></td>
+    <td><input type="text" name="t_datum" placeholder="MM/JJJJ" pattern="\d{1,2}[./-]\d{4}|\d{1,2}\.\d{1,2}\.\d{2,4}" title="Monat/Jahr (09/2027), bei §57b mit Tag (21.10.2026)" style="max-width:130px"></td><td><input type="text" name="t_notiz"></td>
+    <td><button type="button" class="btn klein weg" title="Termin entfernen">×</button></td>`;
+  ttb.appendChild(tr); tr.querySelector('input').focus();
+});
+ttb.addEventListener('click', e => { if (e.target.classList.contains('weg')) e.target.closest('tr').remove(); });
+// §57b (Tacho-Prüfung): Datum mit Tag, sonst nur Monat/Jahr
+function terminHinweis(tr) {
+  const tacho = /57b|tacho/i.test(tr.querySelector('[name=t_art]').value);
+  tr.querySelector('[name=t_datum]').placeholder = tacho ? 'TT.MM.JJJJ' : 'MM/JJJJ';
+}
+ttb.addEventListener('input', e => { if (e.target.name === 't_art') terminHinweis(e.target.closest('tr')); });
+ttb.querySelectorAll('tr').forEach(terminHinweis);
+
+// Enter im FIN-Feld soll nicht speichern, sondern auswerten
+$('fin').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('finbtn').click(); } });
+['kennzeichen', 'fin'].forEach(id => $(id).addEventListener('blur', () => { $(id).value = $(id).value.toUpperCase(); }));
+
+// FIN auswerten
+$('finbtn').addEventListener('click', async () => {
+  const box = $('fininfo'), fin = $('fin').value.trim().toUpperCase().replace(/ /g, '');
+  $('fin').value = fin;
+  box.hidden = false; box.textContent = 'Wird abgefragt …';
+  try {
+    const r = await (await fetch('/api/fin/' + encodeURIComponent(fin))).json();
+    if (r.fehler) { box.textContent = r.fehler; return; }
+    const gefuellt = [];
+    for (const [k, wert] of Object.entries(r.felder)) {
+      const el = $(k);
+      if (el && (el.value.trim() === '' || el.value === '0')) { el.value = wert; gefuellt.push(k + ': ' + wert); }
+    }
+    if (r.felder.kw) $('kw').dispatchEvent(new Event('change'));
+    else if (r.felder.ps) $('ps').dispatchEvent(new Event('change'));
+    box.textContent = r.infos.join('\n') + '\n\n' +
+      (gefuellt.length ? 'Eingetragen (nur leere Felder):\n  ' + gefuellt.join('\n  ') : 'Es wurde nichts eingetragen.');
+  } catch (e) { box.textContent = 'Abfrage fehlgeschlagen: ' + e; }
+});
+</script>
+{% endblock %}

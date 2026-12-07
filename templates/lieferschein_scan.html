@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block titel %}Scannen{% endblock %}
+{% block ueberschrift %}Lieferschein scannen{% endblock %}
+{% block inhalt %}
+<div class="infobox" id="meldung">Scan-Auftrag ist angelegt. Bitte den Lieferschein in den Einzug / auf das Glas des Scanners legen – der Scan startet gleich von selbst …</div>
+<form id="weiter" method="post" action="{{ url_for('lieferschein_import') }}" enctype="multipart/form-data" style="display:none">
+  <input type="file" name="dateien" id="datei">
+</form>
+<p><a class="btn" href="{{ url_for('lieferschein_import') }}">Abbrechen</a></p>
+<script>
+(async () => {
+  const m = document.getElementById('meldung');
+  for (let i = 0; i < 120; i++) {
+    await new Promise(r => setTimeout(r, 1500));
+    let s; try { s = await (await fetch("{{ url_for('scan_status', id_=id_) }}")).json(); } catch (e) { continue; }
+    if (s.status === 'laeuft') m.textContent = 'Scanner arbeitet …';
+    if (s.status === 'fehler') { m.className = 'fehler'; m.textContent = s.fehler || 'Scan fehlgeschlagen.'; return; }
+    if (s.status === 'fertig') {
+      m.textContent = 'Scan fertig – Text wird gelesen (kann bei Fotos/Scans ohne Text etwas dauern) …';
+      const b = await (await fetch("{{ url_for('scan_datei', id_=id_) }}")).blob();
+      const dt = new DataTransfer(); dt.items.add(new File([b], 'Scan_{{ id_ }}.pdf', {type: 'application/pdf'}));
+      document.getElementById('datei').files = dt.files;
+      document.getElementById('weiter').submit(); return;
+    }
+  }
+  m.className = 'fehler'; m.textContent = 'Zeitüberschreitung – der Scan-Rechner hat nicht geantwortet.';
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block titel %}Excel-Import{% endblock %}
+{% block ueberschrift %}Import aus KFZ-Faktura{% endblock %}
+{% block inhalt %}
+{% if fehler %}<div class="fehler">{{ fehler }}</div>{% endif %}
+{% if ergebnis %}
+  <div class="infobox" style="border-left-color: var(--gruen)">
+    Import fertig: <strong>{{ ergebnis[0] }}</strong> Fahrzeug(e) neu angelegt,
+    {{ ergebnis[1] }} bereits vorhanden (übersprungen), {{ ergebnis[2] }} Termine übernommen.
+  </div>
+  <p><a class="btn primaer" href="{{ url_for('fahrzeuge') }}">Zu den Fahrzeugen</a>
+     <a class="btn" href="{{ url_for('termine') }}">Zu den Terminen</a></p>
+{% else %}
+<form method="post" enctype="multipart/form-data" style="max-width:640px">
+  <fieldset><legend>Fahrzeuge.xlsx</legend>
+    <p>Die Excel-Datei mit der Fahrzeugliste aus KFZ-Faktura (Spalten wie „Fahrzeugnummer“, „Kennzeichen“, „DatumHU“ …).</p>
+    <input type="file" name="datei" accept=".xlsx" required>
+    <p class="hinweis">Übernommen werden Stammdaten, die Kategorie (Feld „INDFELD1“), HU sowie Sicherheitsprüfung (SP)
+      und §57b. Das Datum 01.01.2000 gilt in KFZ-Faktura als „leer“ und wird ignoriert.
+      Fahrzeuge, die schon genauso vorhanden sind, werden übersprungen.</p>
+    <label style="display:flex; gap:6px; align-items:center; margin-top:10px">
+      <input type="checkbox" name="leeren" value="1" onchange="if(this.checked) alert('Achtung: Alle vorhandenen Fahrzeuge und Termine werden vor dem Import gelöscht.')">
+      Vorher alle vorhandenen Fahrzeuge löschen (nur für den ersten Import)
+    </label>
+  </fieldset>
+  <div class="fuss"><a class="btn" href="{{ url_for('fahrzeuge') }}">Abbrechen</a>
+    <div class="rechts"><button class="btn primaer" type="submit">Importieren</button></div></div>
+</form>
+{% endif %}
+{% endblock %}

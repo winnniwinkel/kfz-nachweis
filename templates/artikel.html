@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block titel %}Artikel{% endblock %}
+{% block ueberschrift %}Artikel{% endblock %}
+{% block inhalt %}
+{% if info %}<div class="infobox">{{ info }}</div>{% endif %}
+<form class="leiste" method="get">
+  <div><label for="q">Suche (Bezeichnung, Nummer, Hersteller …)</label><input class="such" type="search" id="q" name="q" value="{{ q }}" autofocus style="width:340px"></div>
+  <button class="btn" type="submit">Suchen</button>
+  {% if q %}<a class="btn" href="{{ url_for('artikel_liste') }}">Zurücksetzen</a>{% endif %}
+</form>
+{% if q %}<p class="hinweis">Die Suche verzeiht Tippfehler, Groß-/Kleinschreibung, Umlaute sowie getrennte/zusammengeschriebene Wörter („luft filter“ findet „Luftfilter“).</p>{% endif %}
+{% if artikel %}
+<table class="liste">
+  <thead><tr><th>Bezeichnung</th><th title="3D-Modell vorhanden">3D</th><th>Art.-Nr.</th><th>Hersteller</th><th>Warengruppe</th><th>Einh.</th><th class="r">VK netto</th></tr></thead>
+  <tbody>
+  {% for a in artikel %}
+    <tr class="zeile" onclick="location.href='{{ url_for('artikel_bearbeiten', id_=a['id'], q=q) }}'">
+      <td>{{ a['bezeichnung'] }}{% if a['bezeichnung2'] %} <span class="hinweis">{{ a['bezeichnung2'] }}</span>{% endif %}</td>
+      <td>{% if a['modell_glb'] or a['modell_usdz'] %}<span title="3D-Modell vorhanden">🧊</span>{% endif %}</td>
+      <td>{{ a['artnummer'] }}</td><td>{{ a['hersteller'] }}</td><td>{{ a['warengruppe'] }}</td><td>{{ a['einheit'] }}</td>
+      <td class="r">{{ a['vk']|euro if a['vk'] else '' }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<div class="leer">Keine Artikel gefunden.</div>{% endif %}
+<div class="fuss">
+  <span>{{ artikel|length }} von {{ gesamt }} Artikel(n){% if not q and gesamt > 500 %} – Suche benutzen, um alle zu finden{% endif %}</span>
+  <div class="rechts"><a class="btn" href="{{ url_for('lieferscheine_liste') }}">Lieferscheine</a> <a class="btn" href="{{ url_for('lieferschein_import') }}">Lieferschein importieren</a> <a class="btn" href="{{ url_for('artikel_import') }}">Excel-Import</a> <a class="btn" href="{{ url_for('artikel_filter_aufraeumen') }}">Filter aufräumen</a> <a class="btn primaer" href="{{ url_for('artikel_neu', q=q) }}">+ Neu</a></div>
+</div>
+{% endblock %}

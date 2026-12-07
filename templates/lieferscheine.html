@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block titel %}Lieferscheine{% endblock %}
+{% block ueberschrift %}Lieferscheine{% endblock %}
+{% block inhalt %}
+{% if request.args.get('etikett') %}<div class="{{ 'fehler' if request.args.get('etikett') == 'fehler' else 'infobox' }}"{% if request.args.get('etikett') == 'ok' %} style="border-left-color: var(--gruen)"{% endif %}>{{ request.args.get('meldung') }}</div>{% endif %}
+<p>{% if letztes_fz %}<a class="btn" href="{{ url_for('fahrzeug_bearbeiten', id_=letztes_fz['id']) }}">&larr; Zurück zum Fahrzeug {{ letztes_fz['kennzeichen'] or (letztes_fz['marke'] ~ ' ' ~ letztes_fz['modell']) }}</a>{% endif %}</p>
+{% if rows %}
+<table class="liste">
+  <thead><tr><th>Nr.</th><th>Datum</th><th>Lieferant</th><th>Positionen / Verwendung</th><th>Scan / Paperless</th><th></th></tr></thead>
+  <tbody>
+  {% for l in rows %}
+    <tr>
+      <td>{{ l['nummer'] }}</td><td>{{ l['datum']|datum }}</td><td>{{ l['lieferant'] }}</td>
+      <td>{% for p in pos.get(l['id'], []) %}<div>{{ '%g'|format(p['menge']) }}× {{ p['bezeichnung'] }} {{ p['hersteller'] }}
+          {% for z in p['zu'] %}<span class="hinweis">→ {{ '%g'|format(z['menge']) }}× in <a href="{{ url_for('nachweis_bearbeiten', id_=z['nachweis_id']) }}">Nachweis {{ z['nachweis_id'] }}</a> {{ z['kennzeichen'] or '' }}</span>{% endfor %}
+          {% if p['rest'] > 0.0001 %}<span class="hinweis">– noch offen: {{ '%g'|format(p['rest']) }}</span>{% endif %}</div>{% endfor %}</td>
+      <td style="white-space:nowrap">
+        {% if l['datei'] %}<a class="btn klein" href="{{ url_for('lieferschein_scan', id_=l['id']) }}" target="_blank">Scan öffnen</a>{% endif %}
+        {% if paperless_an and l['datei'] %}
+          {% if (l['paperless'] or '').startswith('ok') %}<div class="hinweis">✓ in Paperless ({{ l['paperless'][3:] }})</div>
+          {% elif l['paperless'] %}<div class="hinweis" style="color:var(--rot)">{{ l['paperless'] }}</div>{% endif %}
+          <form method="post" action="{{ url_for('lieferschein_paperless', id_=l['id']) }}" style="display:inline"><button class="btn klein" type="submit">{{ 'Erneut an Paperless' if l['paperless'] else 'An Paperless senden' }}</button></form>
+        {% endif %}
+      </td>
+      <td><form method="post" action="{{ url_for('lieferschein_loeschen', id_=l['id']) }}" onsubmit="return confirm('Lieferschein löschen? Die Artikel in der Artikelliste bleiben erhalten.')"><button class="btn klein gefahr" type="submit">Löschen</button></form></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<div class="leer">Noch keine Lieferscheine importiert.</div>{% endif %}
+<div class="fuss"><span>{{ rows|length }} Lieferschein(e)</span>
+  <div class="rechts">{% if paperless_an %}<form method="post" action="{{ url_for('paperless_test') }}" style="display:inline"><button class="btn" type="submit">Paperless testen</button></form>{% endif %} <a class="btn" href="{{ url_for('artikel_liste') }}">Artikelliste</a> <a class="btn primaer" href="{{ url_for('lieferschein_import') }}">Lieferschein importieren</a></div></div>
+{% endblock %}

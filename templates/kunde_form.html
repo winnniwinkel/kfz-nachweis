@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% macro v(name, default='') %}{{ k[name] if k and k[name] is not none else default }}{% endmacro %}
+{% block titel %}Kunde bearbeiten{% endblock %}
+{% block ueberschrift %}Kunde bearbeiten{% endblock %}
+{% block inhalt %}
+{% if fehler %}<div class="fehler">{{ fehler }}</div>{% endif %}
+<form method="post" style="max-width:760px">
+  <input type="hidden" name="zurueck" value="{{ rueck_ziel() }}">
+  <div class="fuss fuss-oben">
+    <a class="btn" href="{{ rueck_ziel() or url_for('kunden') }}">Abbrechen</a>
+    <div class="rechts">
+      {% if id %}
+      <button class="btn gefahr" type="submit" formaction="{{ url_for('kunde_loeschen', id_=id) }}" formnovalidate
+              onclick="return confirm('Kunde wirklich löschen? Fahrzeuge und Nachweise bleiben erhalten, verlieren aber die Zuordnung.')">Löschen</button>
+      {% endif %}
+      <button class="btn primaer" type="submit">OK</button>
+    </div>
+  </div>
+
+  <fieldset><legend>Anschrift</legend>
+    <div class="raster">
+      <div class="c4"><label for="typ">Art</label>
+        <select id="typ" name="typ">
+          {% for o in ['Firma', 'Privatkunde'] %}<option {{ 'selected' if v('typ', 'Firma') == o }}>{{ o }}</option>{% endfor %}
+        </select></div>
+      <div class="c4"><label for="anrede">Anrede</label>
+        <select id="anrede" name="anrede">
+          {% for o in ['', 'Firma', 'Herr', 'Frau'] %}<option {{ 'selected' if v('anrede') == o }}>{{ o }}</option>{% endfor %}
+        </select></div>
+      <div class="c4"></div>
+      <div class="c12" style="grid-column: span 12"><label for="firma">Name / Firmenname</label><input type="text" id="firma" name="firma" value="{{ v('firma') }}" autofocus></div>
+      <div class="c12" style="grid-column: span 12"><label for="zusatz">Zusatz</label><input type="text" id="zusatz" name="zusatz" value="{{ v('zusatz') }}"></div>
+      <div class="c12" style="grid-column: span 12"><label for="strasse">Straße</label><input type="text" id="strasse" name="strasse" value="{{ v('strasse') }}"></div>
+      <div class="c3"><label for="land">Land</label><input type="text" id="land" name="land" value="{{ v('land') }}" placeholder="DE"></div>
+      <div class="c3"><label for="plz">PLZ</label><input type="text" id="plz" name="plz" value="{{ v('plz') }}"></div>
+      <div class="c6"><label for="ort">Ort</label><input type="text" id="ort" name="ort" value="{{ v('ort') }}"></div>
+    </div>
+  </fieldset>
+  <fieldset><legend>Kontakt</legend>
+    <div class="raster">
+      <div class="c6"><label for="telefon">Telefon</label><input type="text" id="telefon" name="telefon" value="{{ v('telefon') }}"></div>
+      <div class="c6"><label for="mobil">Mobil</label><input type="text" id="mobil" name="mobil" value="{{ v('mobil') }}"></div>
+      <div class="c12" style="grid-column: span 12"><label for="email">E-Mail</label><input type="email" id="email" name="email" value="{{ v('email') }}"></div>
+    </div>
+  </fieldset>
+  <fieldset><legend>Notiz</legend><textarea name="notiz" rows="4">{{ v('notiz') }}</textarea></fieldset>
+</form>
+{% endblock %}

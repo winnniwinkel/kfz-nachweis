@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block titel %}Kategorien{% endblock %}
+{% block ueberschrift %}Kategorien – HU (TÜV){% endblock %}
+{% block inhalt %}
+{% if gespeichert %}<div class="infobox" style="border-left-color: var(--gruen); margin-bottom:12px">Gespeichert.</div>{% endif %}
+<p style="max-width:720px">Haken setzen bei Kategorien, die <strong>nicht zur HU (TÜV)</strong> müssen, z. B. Stampfer oder Rüttelplatten.
+  Diese Fahrzeuge erscheinen dann nicht mehr in der Terminübersicht. Einzelne Ausnahmen stellst du am Fahrzeug selbst ein.</p>
+<form method="post" style="max-width:720px">
+  <table class="liste">
+    <thead><tr><th style="width:110px">Keine HU</th><th>Kategorie</th><th class="r">Fahrzeuge</th><th class="r">davon mit HU-Termin</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><label style="display:flex; gap:6px; align-items:center; margin:0">
+          <input type="checkbox" name="keine_hu" value="{{ r['kategorie'] }}" {{ 'checked' if r['keine_hu'] }}> keine HU</label></td>
+        <td>{{ r['kategorie'] or '(ohne Kategorie)' }}</td>
+        <td class="r">{{ r['anzahl'] }}</td><td class="r">{{ r['mit_hu'] }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div class="fuss">
+    <a class="btn" href="{{ url_for('termine') }}">Zu den Terminen</a>
+    <div class="rechts"><button class="btn primaer" type="submit">Speichern</button></div>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block titel %}Filterlager{% endblock %}
+{% block ueberschrift %}Filterlager{% endblock %}
+{% block inhalt %}
+{% if info %}<div class="infobox">{{ info }}</div>{% endif %}
+<form class="leiste" method="get">
+  <div><label for="q">Suche (Nummer, Bezeichnung, Ort …)</label><input class="such" type="search" id="q" name="q" value="{{ q }}" style="width:300px"></div>
+  <div><label for="zeige">Anzeigen</label>
+    <select id="zeige" name="zeige" onchange="this.form.submit()">
+      <option value="">alle Filter</option>
+      <option value="nie" {{ 'selected' if zeige == 'nie' }}>nie gebraucht (in keinem Nachweis)</option>
+      <option value="selten" {{ 'selected' if zeige == 'selten' }}>nie oder lange nicht gebraucht</option>
+      <option value="leer" {{ 'selected' if zeige == 'leer' }}>Bestand 0</option>
+    </select></div>
+  <div><label for="monate">„Lange“ = mehr als</label>
+    <select id="monate" name="monate" onchange="this.form.submit()">{% for m in (6, 12, 18, 24, 36) %}<option value="{{ m }}" {{ 'selected' if m == monate }}>{{ m }} Monate</option>{% endfor %}</select></div>
+  <button class="btn" type="submit">Suchen</button>
+  <a class="btn primaer" href="{{ url_for('filterlager_neu') }}">📷 Filter fotografieren</a>
+</form>
+<form method="post" action="{{ url_for('filterlager_in_artikel') }}" style="margin:0 0 8px">
+  <button class="btn" type="submit" title="Alle Filter aus dem Lager zusätzlich in der Artikelliste anlegen (Warengruppe Filter)">Alle Filter in die Artikel übernehmen</button>
+  <a class="btn" href="{{ url_for('filterlager_zusammenfuehren') }}">Doppelte zusammenführen</a>
+  <span class="hinweis">Neu fotografierte Filter landen automatisch auch bei den Artikeln.</span></form>
+<p class="hinweis">{{ zahlen.gesamt }} Filtersorten, {{ zahlen.stueck }} Stück im Lager ·
+  <strong>{{ zahlen.nie }}</strong> noch in keinem Nachweis verwendet · <strong>{{ zahlen.selten }}</strong> seit mehr als {{ monate }} Monaten nicht gebraucht.
+  „Gebraucht“ heißt: die Nummer taucht in einer Position eines Nachweises auf.</p>
+{% if zeilen %}
+<table class="liste">
+  <thead><tr><th></th><th>Art.-Nr.</th><th>Bezeichnung</th><th>Ort</th><th class="r">Bestand</th><th>Zuletzt verwendet</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for f in zeilen %}
+    <tr class="zeile">
+      <td style="width:64px">{% if f['foto'] %}<img src="{{ url_for('filterfoto', name='k_' + f['foto']) }}" style="height:48px;border-radius:3px" alt="">{% endif %}</td>
+      <td onclick="location.href='{{ url_for('filterlager_bearbeiten', id_=f['id']) }}'"><strong>{{ f['artnummer'] or '–' }}</strong></td>
+      <td onclick="location.href='{{ url_for('filterlager_bearbeiten', id_=f['id']) }}'">{{ f['bezeichnung'] }}{% if f['art'] %} <span class="hinweis">{{ f['art'] }}</span>{% endif %}{% if f['hersteller'] %} <span class="hinweis">· {{ f['hersteller'] }}</span>{% endif %}</td>
+      <td>{{ f['ort'] }}</td>
+      <td class="r" style="white-space:nowrap">
+        <button class="btn klein" type="button" onclick="bestand({{ f['id'] }}, -1)">−</button>
+        <strong id="b{{ f['id'] }}" style="display:inline-block;min-width:28px;text-align:center">{{ f['bestand'] }}</strong>
+        <button class="btn klein" type="button" onclick="bestand({{ f['id'] }}, 1)">+</button></td>
+      <td>{% if f['n']['zuletzt'] %}{{ f['n']['zuletzt']|datum }} <span class="hinweis">({{ f['n']['anzahl'] }}×)</span>{% else %}<span class="hinweis">–</span>{% endif %}</td>
+      <td>{% if f['status'] == 'nie' %}<span class="badge" style="background:#c0392b">nie gebraucht</span>
+          {% elif f['status'] == 'selten' %}<span class="badge" style="background:#d68910">lange nicht</span>
+          {% else %}<span class="badge" style="background:#1e8449">wird gebraucht</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<div class="leer">{% if zahlen.gesamt %}Keine Filter in dieser Auswahl.{% else %}Das Lager ist noch leer – mit „Filter fotografieren“ geht's los.{% endif %}</div>{% endif %}
+<script>
+async function bestand(id, d) {
+  const r = await (await fetch('/filterlager/' + id + '/bestand', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({delta: d})})).json();
+  document.getElementById('b' + id).textContent = r.bestand;
+}
+</script>
+{% endblock %}

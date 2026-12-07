@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block titel %}Artikel-Import{% endblock %}
+{% block ueberschrift %}Artikel aus KFZ-Faktura{% endblock %}
+{% block inhalt %}
+{% if fehler %}<div class="fehler">{{ fehler }}</div>{% endif %}
+{% if ergebnis %}
+  <div class="infobox" style="border-left-color: var(--gruen)">
+    Import fertig: <strong>{{ ergebnis[0] }}</strong> Artikel neu angelegt, {{ ergebnis[1] }} schon vorhanden (übersprungen).
+  </div>
+  <p><a class="btn primaer" href="{{ url_for('artikel_liste') }}">Zu den Artikeln</a></p>
+{% else %}
+<form method="post" enctype="multipart/form-data" style="max-width:640px">
+  <fieldset><legend>Artikel.xlsx</legend>
+    <p>Excel-Export der Artikel aus KFZ-Faktura (Spalten wie „ARTNUMMER“, „BEZEICHNUNG1“, „HERSTELLERNAME“ …).</p>
+    <input type="file" name="datei" accept=".xlsx" required>
+    <p class="hinweis">Übernommen werden Nummer, Bezeichnungen, EAN, Hersteller, Warengruppe, Einheit, Preise (VK/EK netto) und Ersetzung.
+      Lagerbestände werden nicht geführt. Artikel, die es schon gibt, werden übersprungen – du kannst also gefahrlos erneut importieren.</p>
+  </fieldset>
+  <div class="fuss"><a class="btn" href="{{ url_for('artikel_liste') }}">Abbrechen</a>
+    <div class="rechts"><button class="btn primaer" type="submit">Importieren</button></div></div>
+</form>
+{% endif %}
+{% endblock %}

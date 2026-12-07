@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block titel %}Nachweise{% endblock %}
+{% block ueberschrift %}Nachweise{% endblock %}
+{% block inhalt %}
+{% if request.args.get('etikett') %}<div class="{{ 'fehler' if request.args.get('etikett') == 'fehler' else 'infobox' }}"{% if request.args.get('etikett') == 'ok' %} style="border-left-color: var(--gruen)"{% endif %}>{{ request.args.get('meldung') }}</div>{% endif %}
+<form class="leiste" method="get">
+  <div><label for="q">Suche (Kennzeichen, Kunde, Arbeiten …)</label><input class="such" type="search" id="q" name="q" value="{{ q }}" autofocus></div>
+  {% if fz %}<input type="hidden" name="fahrzeug" value="{{ fz }}">{% endif %}
+  <button class="btn" type="submit">Suchen</button>
+  {% if q or fz %}<a class="btn" href="{{ url_for('nachweise') }}">Zurücksetzen</a>{% endif %}
+</form>
+{% if nachweise %}
+<form method="post" action="{{ url_for('nachweise_loeschen') }}" id="mehrfach" onsubmit="return confirmLoeschen()">
+<input type="hidden" name="q" value="{{ q }}">{% if fz %}<input type="hidden" name="fahrzeug" value="{{ fz }}">{% endif %}
+<div class="leiste" id="zuweisen" style="margin:6px 0; display:none">
+  <label for="fahrzeug_neu" style="margin:0 6px 0 0">Ausgewählte einem anderen Fahrzeug zuordnen:</label>
+  <select id="fahrzeug_neu" name="fahrzeug_neu" form="zuweisen_form" style="min-width:320px">
+    <option value="">– Fahrzeug wählen –</option>
+    {% for f in fahrzeuge %}<option value="{{ f['id'] }}">{{ f['kategorie'] }}{% if f['fz_nr'] %} {{ f['fz_nr'] }}{% endif %} · {{ f['kennzeichen'] }} · {{ f['marke'] }} {{ f['modell'] }}</option>{% endfor %}
+  </select>
+  <button class="btn" type="submit" form="zuweisen_form" id="zuweisen_btn" disabled>Zuordnen</button>
+</div>
+<table class="liste">
+  <thead><tr><th style="width:30px"><input type="checkbox" id="alle" title="Alle angezeigten auswählen"></th><th class="r" style="width:70px">Nr.</th><th>Datum</th><th>Kennzeichen</th><th>Fahrzeug</th><th>Kunde</th><th>Art</th><th class="r">km-Stand</th><th>Arbeiten</th><th></th></tr></thead>
+  <tbody>
+  {% for n in nachweise %}
+    <tr class="zeile" onclick="location.href='{{ url_for('nachweis_bearbeiten', id_=n['id']) }}'">
+      <td onclick="event.stopPropagation()"><input type="checkbox" class="sel" name="ids" value="{{ n['id'] }}"></td>
+      <td class="r">{{ n['id'] }}</td><td>{{ n['datum']|datum }}</td><td>{{ n['kennzeichen'] or '' }}</td>
+      <td>{{ n['marke'] or '' }} {{ n['modell'] or '' }}</td><td>{{ n['firma'] or '' }}</td>
+      <td>{{ n['auftragsart'] }}</td><td class="r">{{ n['km_stand'] }}</td><td>{{ n['arbeiten'] or '' }}</td>
+      <td><a class="btn klein" href="{{ url_for('nachweis_druck', id_=n['id']) }}" onclick="event.stopPropagation()">Drucken</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</form>
+<form method="post" action="{{ url_for('nachweise_fahrzeug_zuweisen') }}" id="zuweisen_form" onsubmit="return confirmZuweisen()"></form>
+{% else %}<div class="leer">Keine Nachweise gefunden.</div>{% endif %}
+<div class="fuss">
+  <span>{{ nachweise|length }} Nachweis(e)</span>
+  <div class="rechts">{% if nachweise %}<button class="btn gefahr" type="submit" form="mehrfach" id="loeschen_btn" disabled>Ausgewählte löschen</button> {% endif %}<a class="btn" href="{{ url_for('nachweise_import') }}">Rechnungs-PDF importieren</a> <a class="btn primaer" href="{{ url_for('nachweis_neu') }}">+ Neu</a></div>
+</div>
+<script>
+const sel = () => [...document.querySelectorAll('.sel')], btn = document.getElementById('loeschen_btn'), alle = document.getElementById('alle');
+function aktualisieren() { const n = sel().filter(c => c.checked).length; const zw = document.getElementById('zuweisen'); if (zw) zw.style.display = n ? 'flex' : 'none'; if (btn) { btn.disabled = !n; btn.textContent = n ? `${n} ausgewählte löschen` : 'Ausgewählte löschen'; } const zb = document.getElementById('zuweisen_btn'); if (zb) zb.disabled = !n; }
+if (alle) alle.addEventListener('change', () => { sel().forEach(c => c.checked = alle.checked); aktualisieren(); });
+sel().forEach(c => c.addEventListener('change', aktualisieren));
+function confirmZuweisen() {
+  const sels = sel().filter(c => c.checked), f = document.getElementById('fahrzeug_neu');
+  if (!sels.length || !f.value) { alert('Bitte Nachweise auswählen und ein Fahrzeug wählen.'); return false; }
+  const form = document.getElementById('zuweisen_form'); form.querySelectorAll('input').forEach(i => i.remove());
+  sels.forEach(c => { const h = document.createElement('input'); h.type = 'hidden'; h.name = 'ids'; h.value = c.value; form.appendChild(h); });
+  ['q', 'fahrzeug'].forEach(n => { const src = document.querySelector('#mehrfach input[name=' + n + ']'); if (src) { const h = document.createElement('input'); h.type = 'hidden'; h.name = n; h.value = src.value; form.appendChild(h); } });
+  return confirm(sels.length + ' Nachweis(e) dem Fahrzeug „' + f.selectedOptions[0].textContent.trim() + '“ zuordnen?');
+}
+function confirmLoeschen() { const n = sel().filter(c => c.checked).length; return n > 0 && confirm(n + ' Nachweis(e) endgültig löschen? Zugeordnete Lieferschein-Teile werden wieder frei.'); }
+</script>
+{% endblock %}

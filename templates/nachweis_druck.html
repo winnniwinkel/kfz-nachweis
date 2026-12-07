@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block titel %}Nachweis {{ n['id'] }}{% endblock %}
+{% block ueberschrift %}Nachweis drucken{% endblock %}
+{% block inhalt %}
+<div class="nodruck" style="margin-bottom:12px; display:flex; gap:10px">
+  <button class="btn primaer" onclick="window.print()">Drucken / als PDF speichern</button>
+  <a class="btn" href="{{ url_for('nachweis_bearbeiten', id_=n['id']) }}">Bearbeiten</a>
+  <a class="btn" href="{{ url_for('nachweise') }}">Zur Liste</a>
+</div>
+<div class="blatt">
+  <h2>Arbeitsnachweis Nr. {{ n['id'] }}</h2>
+  <div>{{ n['auftragsart'] }} · {{ n['datum']|datum }}{% if n['bearbeiter'] %} · Bearbeiter/in: {{ n['bearbeiter'] }}{% endif %}</div>
+
+  <div class="zweispaltig">
+    <div>
+      <strong>Fahrzeug</strong>
+      {% if f %}
+      <dl>
+        <dt>Kennzeichen</dt><dd>{{ f['kennzeichen'] }}</dd>
+        <dt>Marke / Modell</dt><dd>{{ f['marke'] }} {{ f['modell'] }}</dd>
+        <dt>Fz.-Ident.-Nr.</dt><dd>{{ f['fin'] }}</dd>
+        <dt>Erstzulassung</dt><dd>{{ f['erstzulassung']|datum }}</dd>
+        <dt>HU</dt><dd>{{ f['hu']|monat }}</dd>
+        <dt>km-Stand / Betriebsst.</dt><dd>{{ n['km_stand'] }}</dd>
+      </dl>
+      {% else %}<div>–</div>{% endif %}
+    </div>
+    <div>
+      <strong>Kunde / Halter</strong>
+      {% if k %}
+      <div>{{ k|kunde_name }}<br>{{ k['strasse'] }}<br>{{ k['plz'] }} {{ k['ort'] }}</div>
+      {% else %}<div>–</div>{% endif %}
+    </div>
+  </div>
+
+  <table class="liste">
+    <thead><tr><th class="r" style="width:40px">Pos.</th><th>Art.-Nr.</th><th>Bezeichnung</th><th class="r">Menge</th>
+      {% if mit_preisen %}<th class="r">E.-Preis</th><th class="r">Summe</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for p in pos %}
+      <tr><td class="r">{{ loop.index }}</td><td>{{ p['artnummer'] or '' }}</td><td>{{ p['bezeichnung'] }}</td><td class="r">{{ p['menge']|round(2) }}</td>
+        {% if mit_preisen %}<td class="r">{{ p['einzelpreis']|euro }}</td><td class="r">{{ (p['menge'] * p['einzelpreis'])|euro }}</td>{% endif %}</tr>
+    {% else %}
+      <tr><td colspan="6">Keine Positionen erfasst.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if mit_preisen %}
+  <div class="summen">
+    <div>Netto <span class="wert">{{ netto|euro }}</span></div>
+    <div>MwSt {{ mwst_satz|int }} % <span class="wert">{{ mwst|euro }}</span></div>
+    <div>Brutto <span class="wert">{{ brutto|euro }}</span></div>
+  </div>
+  {% endif %}
+
+  {% if n['bemerkung'] %}<p><strong>Bemerkung:</strong><br>{{ n['bemerkung'] }}</p>{% endif %}
+  <div class="unterschrift"><div>Datum, Unterschrift</div><div>Datum, Unterschrift Kunde</div></div>
+</div>
+{% endblock %}

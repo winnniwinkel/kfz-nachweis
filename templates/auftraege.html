@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block titel %}Aufträge{% endblock %}
+{% block ueberschrift %}Aufträge{% endblock %}
+{% block inhalt %}
+<form class="leiste" method="get">
+  <div><label for="q">Suche (Fahrzeug, Kunde, Beschreibung …)</label><input class="such" type="search" id="q" name="q" value="{{ q }}" autofocus></div>
+  <label style="display:inline-flex; gap:5px; align-items:center"><input type="checkbox" name="alle" value="1" {{ 'checked' if alle }} onchange="this.form.submit()"> auch erledigte</label>
+  <button class="btn" type="submit">Suchen</button>
+  {% if q or alle %}<a class="btn" href="{{ url_for('auftraege') }}">Zurücksetzen</a>{% endif %}
+</form>
+{% if auftraege %}
+<table class="liste">
+  <thead><tr><th>Fällig</th><th>Fahrzeug</th><th>Kunde</th><th>Auftrag</th><th>Geplante Arbeiten</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {% for a in auftraege %}
+    <tr class="zeile" onclick="location.href='{{ url_for('auftrag_bearbeiten', id_=a['id']) }}'" {% if a['status'] == 'erledigt' %}style="opacity:.6"{% endif %}>
+      <td>{{ a['faellig']|datum if a['faellig'] else '' }}</td>
+      <td>{{ a['kennzeichen'] or '' }} {{ a['marke'] or '' }} {{ a['modell'] or '' }}</td>
+      <td>{{ a['firma'] or '' }}</td>
+      <td><strong>{{ a['titel'] }}</strong></td>
+      <td>{{ a['arbeiten'] or '' }}</td>
+      <td>{% if a['status'] == 'erledigt' %}erledigt{% if a['nachweis_id'] %} (<a href="{{ url_for('nachweis_bearbeiten', id_=a['nachweis_id']) }}" onclick="event.stopPropagation()">Nachweis {{ a['nachweis_id'] }}</a>){% endif %}{% else %}offen{% endif %}</td>
+      <td>{% if a['status'] == 'offen' %}<a class="btn klein primaer" href="{{ url_for('nachweis_neu', auftrag=a['id']) }}" onclick="event.stopPropagation()">Als Nachweis fortführen</a>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<div class="leer">Keine {{ '' if alle else 'offenen ' }}Aufträge.</div>{% endif %}
+<div class="fuss"><span>{{ auftraege|length }} Auftrag/Aufträge</span>
+  <div class="rechts"><a class="btn primaer" href="{{ url_for('auftrag_neu') }}">+ Neuer Auftrag</a></div></div>
+{% endblock %}

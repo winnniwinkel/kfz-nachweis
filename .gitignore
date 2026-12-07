@@ -1,0 +1,7 @@
+# Daten und Geheimnisse NIE ins Repository
+daten/
+.env
+*.db
+sicherung_*
+__pycache__/
+*.pyc

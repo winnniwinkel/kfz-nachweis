@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block titel %}Etikett-Vorschau{% endblock %}
+{% block ueberschrift %}Etikett-Vorschau{% endblock %}
+{% block inhalt %}
+<h3>{{ titel }}</h3>
+<p class="hinweis">Ungefähre Ansicht des Etiketts (72 × 42 mm). Schrift und Abstände können auf dem Drucker minimal abweichen.</p>
+<div style="margin:12px 0">{{ svg|safe }}</div>
+<div class="zeile-inline">
+  {% if zurueck %}<a class="btn" href="{{ zurueck }}">&larr; Zurück</a>{% else %}<button class="btn" type="button" onclick="window.close()">Schließen</button>{% endif %}
+  {% if etikett_id %}
+    <form method="post" action="{{ url_for('etikett_nochmal', id_=etikett_id) }}"><button class="btn primaer" type="submit">Drucken</button></form>
+  {% elif nachweis_id %}
+    <form method="post" action="{{ url_for('nachweis_klima_etikett' if klima else 'nachweis_etikett', id_=nachweis_id) }}"><button class="btn primaer" type="submit">Drucken</button></form>
+  {% endif %}
+</div>
+<details style="margin-top:16px"><summary class="hinweis">Druckcode (ZPL) anzeigen</summary><pre style="background:#fff; padding:8px; border:1px solid var(--rand); overflow:auto">{{ zpl }}</pre></details>
+{% endblock %}

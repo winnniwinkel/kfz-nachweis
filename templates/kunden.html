@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block titel %}Kunden{% endblock %}
+{% block ueberschrift %}Kunden{% endblock %}
+{% block inhalt %}
+<form class="leiste" method="get">
+  <div><label for="q">Suche</label><input class="such" type="search" id="q" name="q" value="{{ q }}" autofocus></div>
+  <button class="btn" type="submit">Suchen</button>
+  {% if q %}<a class="btn" href="{{ url_for('kunden') }}">Zurücksetzen</a>{% endif %}
+</form>
+{% if kunden %}
+<table class="liste">
+  <thead><tr><th class="r" style="width:70px">Nr.</th><th>Name / Firma</th><th>Straße</th><th>PLZ</th><th>Ort</th><th>Telefon</th><th>Mobil</th></tr></thead>
+  <tbody>
+  {% for k in kunden %}
+    <tr class="zeile" onclick="location.href='{{ url_for('kunde_bearbeiten', id_=k['id']) }}'">
+      <td class="r">{{ k['id'] }}</td><td>{{ k|kunde_name }}</td><td>{{ k['strasse'] }}</td>
+      <td>{{ k['plz'] }}</td><td>{{ k['ort'] }}</td><td>{{ k['telefon'] }}</td><td>{{ k['mobil'] }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<div class="leer">Keine Kunden gefunden.</div>{% endif %}
+<div class="fuss">
+  <span>{{ kunden|length }} Kunde(n)</span>
+  <div class="rechts"><a class="btn primaer" href="{{ url_for('kunde_neu') }}">+ Neu</a></div>
+</div>
+{% endblock %}

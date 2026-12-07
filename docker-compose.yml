@@ -1,0 +1,33 @@
+services:
+  kfz-nachweis:
+    build: .
+    container_name: kfz-nachweis
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./daten:/data          # hier liegt die Datenbank (kfz.db) - das ist dein Backup-Ordner
+    environment:
+      TZ: Europe/Berlin
+      # Drucker (Zebra ZD621, ZEBRA-IP) steht im Firmennetz, das NAS zuhause: Der Rechner in der Firma
+      # holt die Etiketten per etikett-abholer.py ab (siehe README, Abschnitt Drucker in anderem Netz).
+      ZEBRA_HOST: ""
+      ETIKETT_ABHOLER: "1"
+      # Steht der Drucker im selben Netz wie dieser Server? Dann stattdessen:
+      #   ZEBRA_HOST: ZEBRA-IP   und   ETIKETT_ABHOLER: "0"
+      # Feinabstimmung Wartungsetikett (Standardwerte aus dem bisherigen Generator):
+      # ETIKETT_LAENGE_MM: "45.16"
+      # ETIKETT_VERSATZ_RECHTS_MM: "2.5"   # Plus = Druck weiter nach rechts, Minus = nach links (Schritte von 0,5-1 mm)
+      # ETIKETT_VERSATZ_UNTEN_MM: "0"
+      # ETIKETT_VORSCHUB_MM: "-2"
+      # ETIKETT_DREHUNG: R     # R = 90 Grad im Uhrzeigersinn, B = andersherum (steht auf dem Kopf)
+      # Passwortschutz (Benutzername/Passwort beim Öffnen im Browser): NICHT hier eintragen, sondern in der Datei
+      # ".env" neben dieser Datei – sie wird von Updates nicht überschrieben (Vorlage: .env.beispiel).
+      # Paperless-ngx: Adresse und Token stehen ebenfalls in der .env (Lieferschein-Scans werden automatisch abgelegt)
+      PAPERLESS_URL: ${PAPERLESS_URL:-}
+      PAPERLESS_TOKEN: ${PAPERLESS_TOKEN:-}
+      # KI-Fallback für unbekannte Lieferschein-Formate (optional, Schlüssel in der .env)
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      KI_IMMER: ${KI_IMMER:-}
+      APP_USER: ${APP_USER:-}
+      APP_PASSWORD: ${APP_PASSWORD:-}

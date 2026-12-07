@@ -1,0 +1,18 @@
+{# 3D-Ansicht eines Artikels: drehen mit Finger/Maus, zoomen mit zwei Fingern/Mausrad; auf iPad/iPhone zusätzlich „In AR ansehen“ #}
+{% macro ansicht(a, hoehe='380px') %}
+{% if a['modell_glb'] or a['modell_usdz'] %}
+<script type="module" src="{{ url_for('static', filename='model-viewer.min.js') }}"></script>
+{% if a['modell_glb'] %}
+<model-viewer src="{{ url_for('modell_datei', name=a['modell_glb']) }}"
+  {% if a['modell_usdz'] %}ios-src="{{ url_for('modell_datei', name=a['modell_usdz']) }}"{% endif %}
+  alt="3D-Modell {{ a['bezeichnung'] }}" camera-controls touch-action="pan-y" auto-rotate auto-rotate-delay="1500"
+  shadow-intensity="1" exposure="1.1" ar ar-modes="webxr scene-viewer quick-look"
+  style="width:100%;height:{{ hoehe }};background:#f3f6fa;border:1px solid #c9d6e4;border-radius:6px">
+  <button slot="ar-button" class="btn" style="position:absolute;right:10px;bottom:10px">In AR ansehen</button>
+</model-viewer>
+{% else %}
+<p>Nur USDZ vorhanden – <a rel="ar" href="{{ url_for('modell_datei', name=a['modell_usdz']) }}">auf iPad/iPhone in 3D/AR öffnen</a>.
+<span class="hinweis">Für die Ansicht im Browser zusätzlich eine GLB hochladen.</span></p>
+{% endif %}
+{% endif %}
+{% endmacro %}

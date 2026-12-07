@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anmelden – KFZ-Nachweis</title>
+<link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon-32.png') }}">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
+<link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+<meta name="theme-color" content="#1f5fa8">
+<meta name="apple-mobile-web-app-title" content="KFZ-Nachweis">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<style>
+  .login { max-width: 360px; margin: 12vh auto 0; background: #fff; border: 1px solid var(--rand); border-radius: 8px; padding: 22px 24px; }
+  .login h1 { margin: 0 0 16px; font-size: 22px; color: var(--blau); }
+  .login label { display: block; margin: 12px 0 4px; font-size: 13px; }
+  .login input[type=text], .login input[type=password] { width: 100%; }
+  .login .btn { margin-top: 18px; width: 100%; }
+  .login .merken { display: flex; gap: 6px; align-items: center; margin-top: 12px; font-size: 13px; }
+</style>
+</head>
+<body>
+<form class="login" method="post" action="{{ url_for('login') }}" autocomplete="on">
+  <h1>KFZ-Nachweis</h1>
+  {% if fehler %}<div class="fehler">{{ fehler }}</div>{% endif %}
+  <input type="hidden" name="weiter" value="{{ weiter }}">
+  <label for="username">Benutzername</label>
+  <input type="text" id="username" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" autofocus required>
+  <label for="password">Passwort</label>
+  <input type="password" id="password" name="password" autocomplete="current-password" required>
+  <label class="merken"><input type="checkbox" name="merken" value="1" checked> 30 Tage angemeldet bleiben</label>
+  <button class="btn primaer" type="submit">Anmelden</button>
+</form>
+</body>
+</html>

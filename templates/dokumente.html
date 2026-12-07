@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block titel %}Dokumente{% endblock %}
+{% block ueberschrift %}Dokumente{% endblock %}
+{% block inhalt %}
+{% if request.args.get('etikett') %}<div class="{{ 'fehler' if request.args.get('etikett') == 'fehler' else 'infobox' }}"{% if request.args.get('etikett') == 'ok' %} style="border-left-color: var(--gruen)"{% endif %}>{{ request.args.get('meldung') }}</div>{% endif %}
+
+<fieldset><legend>Dokument hinterlegen</legend>
+  <form method="post" action="{{ url_for('dokument_hochladen') }}" enctype="multipart/form-data">
+    <div class="raster">
+      <div class="c3"><label for="d_art">Art</label>
+        <select id="d_art" name="art">{% for a in arten %}<option>{{ a }}</option>{% endfor %}</select></div>
+      <div class="c4"><label for="d_titel">Titel (optional)</label>
+        <input type="text" id="d_titel" name="titel" placeholder="z. B. Ersatzteilliste BPR 60/65"></div>
+      <div class="c5"><label for="d_fz">Gehört zu Fahrzeug (optional)</label>
+        <select id="d_fz" name="fahrzeug_id"><option value="">– allgemein, kein bestimmtes Fahrzeug –</option>
+          {% for f in fahrzeuge %}<option value="{{ f['id'] }}">{{ f['kennzeichen'] or '(ohne Kennzeichen)' }} – {{ f['marke'] }} {{ f['modell'] }}{% if f['kategorie'] %} ({{ f['kategorie'] }}){% endif %}</option>{% endfor %}
+        </select></div>
+      <div class="c12" style="grid-column: span 12">
+        <input type="file" name="dateien" multiple required
+               accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.doc,.docx,.xls,.xlsx,.odt,.ods,.txt,.csv,.zip">
+        <button class="btn primaer" type="submit">Hochladen</button>
+      </div>
+    </div>
+    <div class="hinweis">PDF, Bilder, Word, Excel, OpenOffice, TXT, CSV oder ZIP – mehrere Dateien auf einmal möglich (bis 200 MB). Der Titel gilt für alle gewählten Dateien; ohne Titel wird der Dateiname verwendet.</div>
+  </form>
+</fieldset>
+
+<form method="get" class="zeile-inline" style="margin:12px 0">
+  <input type="text" name="q" value="{{ q }}" placeholder="Suchen (Titel, Datei, Fahrzeug …)" style="min-width:260px">
+  <select name="art"><option value="">alle Arten</option>{% for a in arten %}<option {{ 'selected' if a == art }}>{{ a }}</option>{% endfor %}</select>
+  <select name="fz"><option value="">alle Fahrzeuge</option><option value="0" {{ 'selected' if fz == '0' }}>nur allgemeine</option>
+    {% for f in fahrzeuge %}<option value="{{ f['id'] }}" {{ 'selected' if fz == f['id']|string }}>{{ f['kennzeichen'] or '(ohne Kennzeichen)' }} – {{ f['marke'] }} {{ f['modell'] }}</option>{% endfor %}</select>
+  <button class="btn" type="submit">Filtern</button>
+  {% if q or art or fz %}<a class="btn" href="{{ url_for('dokumente_liste') }}">Zurücksetzen</a>{% endif %}
+</form>
+
+{% if rows %}
+<table class="liste">
+  <thead><tr><th>Art</th><th>Titel</th><th>Fahrzeug</th><th>Datei</th><th>Datum</th><th></th></tr></thead>
+  <tbody>
+  {% for d in rows %}
+    <tr>
+      <td>{{ d['art'] }}</td>
+      <td><a href="{{ url_for('dokument_ansehen', did=d['id']) }}" target="_blank"><strong>{{ d['titel'] }}</strong></a></td>
+      <td>{% if d['fahrzeug_id'] %}<a href="{{ url_for('fahrzeug_bearbeiten', id_=d['fahrzeug_id']) }}#dokumente">{{ d['kennzeichen'] or '(ohne Kennzeichen)' }}</a> <span class="hinweis">{{ d['marke'] }} {{ d['modell'] }}</span>{% else %}<span class="hinweis">allgemein</span>{% endif %}</td>
+      <td class="hinweis">{{ d['dateiname'] }} · {{ d['groesse']|groesse }}</td>
+      <td>{{ d['erstellt'][:10]|datum }}</td>
+      <td class="r" style="white-space:nowrap">
+        <a class="btn klein" href="{{ url_for('dokument_ansehen', did=d['id']) }}" target="_blank">Öffnen</a>
+        <a class="btn klein" href="{{ url_for('dokument_ansehen', did=d['id'], download=1) }}">Laden</a>
+        <details style="display:inline-block; position:relative">
+          <summary class="btn klein" style="display:inline-block; list-style:none; cursor:pointer">Ändern</summary>
+          <form method="post" action="{{ url_for('dokument_aendern', did=d['id']) }}" class="infobox" style="position:absolute; right:0; z-index:5; min-width:340px; text-align:left">
+            <label>Art</label><select name="art">{% for a in arten %}<option {{ 'selected' if a == d['art'] }}>{{ a }}</option>{% endfor %}</select>
+            <label>Titel</label><input type="text" name="titel" value="{{ d['titel'] }}">
+            <label>Fahrzeug</label><select name="fahrzeug_id"><option value="">– allgemein –</option>
+              {% for f in fahrzeuge %}<option value="{{ f['id'] }}" {{ 'selected' if f['id'] == d['fahrzeug_id'] }}>{{ f['kennzeichen'] or '(ohne Kennzeichen)' }} – {{ f['marke'] }} {{ f['modell'] }}</option>{% endfor %}</select>
+            <div style="margin-top:8px"><button class="btn primaer klein" type="submit">Speichern</button></div>
+          </form>
+        </details>
+        <form method="post" action="{{ url_for('dokument_loeschen', did=d['id']) }}" style="display:inline"
+              onsubmit="return confirm('Dokument „{{ d['titel']|replace("'", "") }}“ wirklich löschen?')"><button class="btn klein gefahr" type="submit">Löschen</button></form>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="leer">{% if q or art or fz %}Keine Dokumente zu diesem Filter.{% else %}Noch keine Dokumente hinterlegt.{% endif %}</div>
+{% endif %}
+{% endblock %}

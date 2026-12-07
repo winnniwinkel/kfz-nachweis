@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block titel %}Filter aus Artikeln löschen{% endblock %}
+{% block ueberschrift %}Filter aus den Artikeln löschen{% endblock %}
+{% block inhalt %}
+<div class="infobox">Hier werden die <strong>Filter aus der Artikelliste</strong> entfernt, damit nach dem Übernehmen aus dem Filterlager nichts doppelt vorkommt.
+Gefunden wird alles, in dessen Warengruppe oder Bezeichnung „filter“ steht (Ölfilter, Luftfilter …). <strong>Vor dem Löschen wird automatisch eine Sicherung der ganzen Datenbank angelegt</strong>
+(Datei <code>sicherung_vor_filter_loeschen_….db</code> im Ordner <code>daten</code>). Nachweise und Lieferscheine bleiben unberührt.</div>
+{% if im_lager %}<div class="fehler">Achtung: Im Filterlager sind schon {{ im_lager }} Filter erfasst und evtl. bereits in die Artikel übernommen worden – die würden hier mitgelöscht.
+Danach „Alle Filter in die Artikel übernehmen“ im Filterlager erneut ausführen.</div>{% endif %}
+{% if zeilen %}
+<form method="post" onsubmit="return confirm(document.querySelectorAll('.wahl:checked').length + ' Artikel wirklich löschen? (Sicherung wird vorher angelegt)')">
+  <div class="leiste">
+    <button class="btn" type="button" onclick="document.querySelectorAll('.wahl').forEach(c => c.checked = true)">Alle auswählen</button>
+    <button class="btn" type="button" onclick="document.querySelectorAll('.wahl').forEach(c => c.checked = false)">Keine</button>
+    <span class="hinweis">{{ zeilen|length }} Treffer – Haken entfernen, was <strong>nicht</strong> gelöscht werden soll (z. B. Filterkaffee …)</span>
+    <button class="btn primaer" type="submit" style="margin-left:auto">Ausgewählte löschen</button>
+    <a class="btn" href="{{ url_for('artikel_liste') }}">Abbrechen</a>
+  </div>
+  <table class="liste">
+    <thead><tr><th></th><th>Bezeichnung</th><th>Art.-Nr.</th><th>Hersteller</th><th>Warengruppe</th><th class="r">VK netto</th></tr></thead>
+    <tbody>
+    {% for a in zeilen %}
+      <tr><td style="width:30px"><input type="checkbox" class="wahl" name="id" value="{{ a['id'] }}" checked></td>
+        <td>{{ a['bezeichnung'] }}{% if a['bezeichnung2'] %} <span class="hinweis">{{ a['bezeichnung2'] }}</span>{% endif %}</td>
+        <td>{{ a['artnummer'] }}</td><td>{{ a['hersteller'] }}</td><td>{{ a['warengruppe'] }}</td>
+        <td class="r">{{ a['vk']|euro if a['vk'] else '' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</form>
+{% else %}<div class="leer">Keine Filter in den Artikeln gefunden – es ist nichts zu löschen.</div>
+<p><a class="btn" href="{{ url_for('artikel_liste') }}">Zurück zu den Artikeln</a></p>{% endif %}
+{% endblock %}

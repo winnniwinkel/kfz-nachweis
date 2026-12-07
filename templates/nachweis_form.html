@@ -1,0 +1,329 @@
+{% extends "base.html" %}
+{% block titel %}Nachweis bearbeiten{% endblock %}
+{% block ueberschrift %}Nachweis bearbeiten{% endblock %}
+{% block inhalt %}
+{% if request.args.get('etikett') %}<div class="{{ 'fehler' if request.args.get('etikett') == 'fehler' else 'infobox' }}"{% if request.args.get('etikett') == 'ok' %} style="border-left-color: var(--gruen)"{% endif %}>{{ request.args.get('meldung') }}</div>{% endif %}
+<form method="post" id="nform">
+  <input type="hidden" name="zurueck" value="{{ rueck_ziel() }}">
+  {% if auftrag %}<input type="hidden" name="auftrag_id" value="{{ auftrag['id'] }}">
+  <div class="infobox">Aus Auftrag „{{ auftrag['titel'] or auftrag['id'] }}“ – nach dem Speichern gilt der Auftrag als erledigt.</div>{% endif %}
+  <div class="fuss fuss-oben">
+    <a class="btn" href="{{ rueck_ziel() or url_for('nachweise') }}">Abbrechen</a>
+    <div class="rechts">
+      {% if id %}
+        <button class="btn" type="submit" formaction="{{ url_for('nachweis_etikett', id_=id) }}" formnovalidate
+                title="Speichert nichts – druckt das Etikett mit dem zuletzt gespeicherten Stand">Etikett drucken</button>
+        <a class="btn" href="{{ url_for('nachweis_druck', id_=id) }}">Drucken</a>
+        <a class="btn" href="{{ url_for('auftrag_neu', aus_nachweis=id) }}" title="Neuer Auftrag mit denselben Arbeiten und Teilen">Als neuen Auftrag</a>
+        <button class="btn gefahr" type="submit" formaction="{{ url_for('nachweis_loeschen', id_=id) }}" formnovalidate
+                onclick="return confirm('Nachweis wirklich löschen?')">Löschen</button>
+      {% endif %}
+      <button class="btn" type="submit" formaction="{{ url_for('nachweis_etikett_vorschau_form') }}" formtarget="_blank" formnovalidate
+              title="Zeigt das Etikett mit den aktuellen Eingaben an – ohne zu speichern oder zu drucken">Etikett-Vorschau</button>
+      <label style="display:inline-flex; gap:5px; align-items:center; margin-right:6px">
+        <input type="checkbox" name="etikett" value="1" id="etikett_cb"> Wartungs-Etikett drucken</label>
+      <button class="btn primaer" type="submit">OK</button>
+    </div>
+  </div>
+
+  <fieldset><legend>Kopf</legend>
+    <div class="raster">
+      <div class="c2"><label>Nachweis-Nr.</label><input type="text" value="{{ id if id else 'neu' }}" disabled></div>
+      <div class="c3"><label for="datum">Datum</label><input type="date" id="datum" name="datum" value="{{ n['datum'] }}" required></div>
+      <div class="c4"><label for="auftragsart">Auftragsart</label>
+        <input type="text" id="auftragsart" name="auftragsart" value="{{ n['auftragsart'] }}" list="arten" autocomplete="off">
+        <datalist id="arten">{% for a in auftragsarten %}<option value="{{ a }}">{% endfor %}</datalist></div>
+      <div class="c3"><label for="bearbeiter">Bearbeiter/in</label><input type="text" id="bearbeiter" name="bearbeiter" value="{{ n['bearbeiter'] }}"></div>
+      <div class="c6"><label for="fahrzeug_id">Fahrzeug</label>
+        <select id="fahrzeug_id" name="fahrzeug_id" required>
+          <option value="">– bitte wählen –</option>
+          {% for f in fahrzeuge %}<option value="{{ f['id'] }}" data-klasse="{{ f['fz_klasse'] }}" {{ 'selected' if n['fahrzeug_id'] == f['id'] }}>{{ f['kennzeichen'] or '(ohne Kennzeichen)' }} – {{ f['marke'] }} {{ f['modell'] }}</option>{% endfor %}
+        </select></div>
+      <div class="c4"><label for="kunde_id">Kunde</label>
+        <select id="kunde_id" name="kunde_id">
+          <option value="">– keiner –</option>
+          {% for k in kunden %}<option value="{{ k['id'] }}" {{ 'selected' if n['kunde_id'] == k['id'] }}>{{ k['firma'] }}</option>{% endfor %}
+        </select></div>
+      <div class="c3"><label for="naechste">Nächste Wartung (Monat/Jahr)</label>
+        <input type="text" data-monat inputmode="numeric" placeholder="MM/JJJJ" id="naechste" name="naechste" value="{{ n['naechste'] or '' }}"></div>
+      <div class="c3"><label for="naechste_nach">oder nach … <span id="nach_einheit">{{ 'Std.' if n['stand_einheit'] == 'h' else 'km' }}</span></label>
+        <input class="zahl" type="number" min="0" step="1" id="naechste_nach" name="naechste_nach" value="{{ n['naechste_nach'] or '' }}" placeholder="z. B. 500"></div>
+      <div class="c4"><label for="km_stand">Stand (km / Std.)</label>
+        <div class="zeile-inline"><input class="zahl" type="number" min="0" id="km_stand" name="km_stand" value="{{ n['km_stand'] or 0 }}" style="flex:1; min-width:150px">
+        <select name="stand_einheit" id="stand_einheit" style="width:70px"><option value="km" {{ 'selected' if n['stand_einheit'] != 'h' }}>km</option><option value="h" {{ 'selected' if n['stand_einheit'] == 'h' }}>h</option></select></div></div>
+    </div>
+  </fieldset>
+
+  <fieldset class="tabellenmaske"><legend>Durchgeführte Arbeiten / verwendete Teile</legend>
+    <table class="liste" id="pos">
+      <thead><tr><th style="width:40px" class="r">Pos.</th><th style="width:150px">Art.-Nr.</th><th>Bezeichnung</th><th style="width:90px" class="r">Menge</th><th style="width:110px" class="r">E.-Preis (optional)</th><th style="width:110px" class="r">Summe</th><th style="width:40px"></th></tr></thead>
+      <tbody>
+      {% for p in pos %}
+        <tr>
+          <td class="r nr"></td>
+          <td><input type="text" name="art" value="{{ p['artnummer'] or '' }}" autocomplete="off"></td>
+          <td><input type="text" name="bez" value="{{ p['bezeichnung'] }}"></td>
+          <td><input class="zahl menge" type="text" name="menge" value="{{ p['menge']|round(2) }}"></td>
+          <td><input class="zahl preis" type="text" name="preis" value="{{ '%.2f'|format(p['einzelpreis']) }}"></td>
+          <td class="r summe"></td>
+          <td><button type="button" class="btn klein weg" title="Zeile entfernen">×</button></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p><button type="button" class="btn" id="neuepos">+ Position</button></p>
+    <div class="summen">
+      <div>Netto <span class="wert" id="netto">0,00 €</span></div>
+      <div>MwSt 19 % <span class="wert" id="mwst">0,00 €</span></div>
+      <div>Brutto <span class="wert" id="brutto">0,00 €</span></div>
+    </div>
+    <div class="hinweis">Tipp: In „Art.-Nr.“ oder „Bezeichnung“ einfach lostippen – passende Artikel erscheinen zur Auswahl (↑ ↓ und Enter, oder anklicken).
+      Sie stammen aus der <a href="{{ url_for('artikel_liste') }}" target="_blank">Artikelliste</a>; freier Text geht weiterhin.</div>
+    <div class="hinweis">Preise sind optional – für reine Arbeitsnachweise einfach leer lassen (Menge z. B. 1 oder Liter / Stunden).</div>
+  </fieldset>
+
+  <fieldset><legend>Lieferscheine</legend>
+    <div class="zeile-inline" style="flex-wrap:wrap">
+      <select id="ls_sel" style="min-width:320px">
+        <option value="">– Lieferschein wählen –</option>
+        {% for l in ls_offen %}<option value="{{ l['id'] }}">{{ l['nummer'] }} · {{ l['datum']|datum }} · {{ l['lieferant'] }} · {{ l['anzahl'] }} offene Pos.</option>{% endfor %}
+      </select>
+      <button type="button" class="btn" id="ls_zeigen">Positionen auswählen</button>
+      <button type="button" class="btn" id="ls_neu_laden" title="Liste neu laden, z. B. nach dem Import in einem anderen Tab">&#8635;</button>
+      <a class="btn" href="{{ url_for('lieferschein_import') }}" target="_blank">Lieferschein importieren</a>
+    </div>
+    <div id="ls_panel" hidden style="margin-top:10px; background:#fff; border:1px solid var(--rand); padding:8px 10px">
+      <div class="hinweis" style="margin-bottom:6px">Haken setzen, was zu <strong>diesem</strong> Fahrzeug gehört. Bei mehreren Stück kannst du die Menge verkleinern – der Rest bleibt für andere Nachweise offen.</div>
+      <table class="liste" id="ls_tab"><tbody></tbody></table>
+      <div style="margin-top:8px"><button type="button" class="btn primaer" id="ls_uebernehmen">Ausgewählte einfügen</button>
+        <button type="button" class="btn" id="ls_zu">Schließen</button></div>
+    </div>
+    <div id="ls_eingefuegt" class="hinweis" style="margin-top:6px">
+      {% for z in ls_zugeordnet %}<label style="display:block"><strong>{{ z['nummer'] }}</strong>: {{ '%g'|format(z['menge']) }}× {{ z['bezeichnung'] }} {{ z['hersteller'] }}
+        <input type="checkbox" name="ls_loesen" value="{{ z['id'] }}"> Zuordnung aufheben</label>{% endfor %}
+    </div>
+    <div class="hinweis">Die gewählten Teile werden als Positionen eingefügt (Preis = Einkaufspreis laut Lieferschein) und beim Speichern diesem Nachweis zugeordnet. Offene Teile bleiben für weitere Fahrzeuge verfügbar.</div>
+  </fieldset>
+
+  <fieldset><legend>Wartungs-Etikett: Kästchen</legend>
+    <input type="hidden" name="haken_gesetzt" value="1">
+    <div class="checks-etikett" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap:6px 18px">
+      {% for h in haken_links + haken_rechts %}
+        <label style="display:flex; gap:6px; align-items:center"><input type="checkbox" class="hk" name="haken" value="{{ h }}" {{ 'checked' if h in haken_an }}> {{ h }}</label>
+      {% endfor %}
+    </div>
+    <div class="hinweis">Wird aus den Positionen vorbelegt. Bei Wartungssätzen oder anderen Sammel-Positionen einfach selbst ankreuzen – deine Auswahl bleibt dann erhalten.
+      <a href="#" id="haken_auto">Wieder automatisch</a></div>
+  </fieldset>
+
+  <fieldset><legend>Klimaservice-Etikett</legend>
+    <div class="raster">
+      <div class="c3"><label for="klima_fuell">Füllmenge (g)</label>
+        <input class="zahl" type="number" min="0" step="1" id="klima_fuell" name="klima_fuell" value="{{ n['klima_fuell'] or '' }}" placeholder="z. B. 520"></div>
+      <div class="c3"><label for="klima_naechste">Nächster Service (Monat/Jahr)</label>
+        <input type="text" data-monat inputmode="numeric" placeholder="MM/JJJJ" id="klima_naechste" name="klima_naechste" value="{{ n['klima_naechste'] or '' }}"></div>
+      <div class="c6"><label>&nbsp;</label>
+        <div class="zeile-inline">
+          <button class="btn" type="submit" formaction="{{ url_for('nachweis_klima_vorschau_form') }}" formtarget="_blank" formnovalidate
+                  title="Zeigt das Klimaservice-Etikett mit den aktuellen Eingaben an – ohne zu speichern oder zu drucken">Klima-Vorschau</button>
+          {% if id %}<button class="btn" type="submit" formaction="{{ url_for('nachweis_klima_etikett', id_=id) }}" formnovalidate
+                  title="Speichert nichts – druckt mit dem zuletzt gespeicherten Stand">Klima-Etikett drucken</button>{% endif %}
+          <label style="display:inline-flex; gap:5px; align-items:center"><input type="checkbox" name="klima_etikett" value="1" id="klima_cb"> beim Speichern drucken</label>
+        </div></div>
+    </div>
+    <div class="hinweis">Auf dem Etikett stehen Datum, Stand (km/h) und Einheit dieses Nachweises, die Füllmenge in Gramm und der nächste Service (Vorschlag: in 2 Jahren).</div>
+  </fieldset>
+
+  <fieldset><legend>Bemerkung</legend><textarea name="bemerkung" rows="3">{{ n['bemerkung'] }}</textarea></fieldset>
+
+</form>
+
+<script>
+const tb = document.querySelector('#pos tbody');
+const num = s => parseFloat(String(s).replace(',', '.')) || 0;
+const eur = x => x.toLocaleString('de-DE', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' €';
+
+function rechnen() {
+  let netto = 0, i = 1;
+  tb.querySelectorAll('tr').forEach(tr => {
+    tr.querySelector('.nr').textContent = i++;
+    const s = num(tr.querySelector('.menge').value) * num(tr.querySelector('.preis').value);
+    tr.querySelector('.summe').textContent = s ? eur(s) : '';
+    netto += s;
+  });
+  document.getElementById('netto').textContent = eur(netto);
+  document.getElementById('mwst').textContent = eur(netto * 0.19);
+  document.getElementById('brutto').textContent = eur(netto * 1.19);
+}
+function zeile(bez = '', menge = '1', preis = '0.00') {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td class="r nr"></td>
+    <td><input type="text" name="art" autocomplete="off"></td>
+    <td><input type="text" name="bez"></td>
+    <td><input class="zahl menge" type="text" name="menge" value="1"></td>
+    <td><input class="zahl preis" type="text" name="preis" value="0.00"></td>
+    <td class="r summe"></td>
+    <td><button type="button" class="btn klein weg" title="Zeile entfernen">×</button></td>`;
+  tb.appendChild(tr);
+  return tr;
+}
+document.getElementById('neuepos').addEventListener('click', () => { zeile().querySelector('input').focus(); rechnen(); });
+tb.addEventListener('input', rechnen);
+tb.addEventListener('click', e => { if (e.target.classList.contains('weg')) { e.target.closest('tr').remove(); rechnen(); } });
+// Enter in der Bezeichnung: neue Zeile statt Speichern
+tb.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.target.name === 'bez' || e.target.name === 'art')) {
+    e.preventDefault();
+    const tr = e.target.closest('tr');
+    (tr.nextElementSibling || zeile()).querySelector('input').focus(); rechnen();
+  }
+});
+// ---- Artikel-Vorschläge ----
+const box = document.createElement('div'); box.id = 'vorschlaege'; box.hidden = true; document.body.appendChild(box);
+let akt = null, treffer = [], sel = -1, timer = null, anfrage = 0;
+function zeigen(input) {
+  const r = input.getBoundingClientRect();
+  box.style.left = (r.left + scrollX) + 'px'; box.style.top = (r.bottom + scrollY) + 'px';
+  box.style.minWidth = Math.max(r.width, 420) + 'px';
+  box.innerHTML = treffer.map((a, i) => `<div class="vs${i === sel ? ' aktiv' : ''}" data-i="${i}">
+    <strong>${esc(a.bez)}</strong>${a.bez2 ? ' ' + esc(a.bez2) : ''}
+    <span class="meta">${[a.nr, a.hersteller, a.vk ? eur(a.vk) : ''].filter(Boolean).map(esc).join(' · ')}</span></div>`).join('');
+  box.hidden = !treffer.length;
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+function schliessen() { box.hidden = true; treffer = []; sel = -1; }
+function waehlen(i) {
+  const a = treffer[i]; if (!a || !akt) return;
+  const tr = akt.closest('tr');
+  tr.querySelector('[name=art]').value = a.nr || '';
+  tr.querySelector('[name=bez]').value = a.bez;
+  const preis = tr.querySelector('.preis');
+  if (a.vk && num(preis.value) === 0) preis.value = a.vk.toFixed(2);
+  schliessen(); rechnen(); if (!hakenManuell) setTimeout(hakenAuto, 50); tr.querySelector('.menge').focus(); tr.querySelector('.menge').select();
+}
+tb.addEventListener('input', e => {
+  if (e.target.name !== 'bez' && e.target.name !== 'art') return;
+  akt = e.target; clearTimeout(timer);
+  const q = akt.value.trim();
+  if (q.length < 2) { schliessen(); return; }
+  timer = setTimeout(async () => {
+    const mein = ++anfrage;
+    try {
+      const antwort = await fetch('/api/artikel?q=' + encodeURIComponent(q));
+      if (mein !== anfrage) return;
+      treffer = await antwort.json(); sel = treffer.length ? 0 : -1; zeigen(akt);
+    } catch (err) { schliessen(); }
+  }, 150);
+});
+tb.addEventListener('keydown', e => {
+  if ((e.target.name !== 'bez' && e.target.name !== 'art') || box.hidden) return;
+  if (e.key === 'ArrowDown') { sel = (sel + 1) % treffer.length; zeigen(e.target); e.preventDefault(); e.stopImmediatePropagation(); }
+  else if (e.key === 'ArrowUp') { sel = (sel - 1 + treffer.length) % treffer.length; zeigen(e.target); e.preventDefault(); e.stopImmediatePropagation(); }
+  else if (e.key === 'Enter' && sel >= 0) { waehlen(sel); e.preventDefault(); e.stopImmediatePropagation(); }
+  else if (e.key === 'Escape') { schliessen(); e.stopImmediatePropagation(); }
+}, true);
+box.addEventListener('mousedown', e => { const d = e.target.closest('.vs'); if (d) { e.preventDefault(); waehlen(+d.dataset.i); } });
+tb.addEventListener('focusout', () => setTimeout(() => { if (document.activeElement !== akt) schliessen(); }, 120));
+
+// Nächste Wartung: entweder Monat/Jahr oder „nach … Stunden/km“ (das eine leert das andere)
+const nMonat = document.getElementById('naechste'), nNach = document.getElementById('naechste_nach');
+nNach.addEventListener('input', () => { if (nNach.value) nMonat.value = ''; });
+nMonat.addEventListener('input', () => { if (nMonat.value) nNach.value = ''; });
+function nachEinheit() { document.getElementById('nach_einheit').textContent = document.getElementById('stand_einheit').value === 'h' ? 'Std.' : 'km'; }
+document.getElementById('stand_einheit').addEventListener('change', nachEinheit);
+
+// Etikett-Kästchen: aus den Positionen vorbelegen, solange man nicht selbst angekreuzt hat
+let hakenManuell = {{ 'true' if haken_manuell else 'false' }}, hakenTimer = null;
+const hakenBoxen = [...document.querySelectorAll('.hk')];
+hakenBoxen.forEach(b => b.addEventListener('change', () => { hakenManuell = true; }));
+async function hakenAuto() {
+  const bez = [...tb.querySelectorAll('input[name=bez]')].map(i => i.value).filter(v => v.trim());
+  try {
+    const r = await fetch('/api/etikett-haken', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({bez})});
+    const an = await r.json(); hakenBoxen.forEach(b => { b.checked = !!an[b.value]; });
+  } catch (e) {}
+}
+tb.addEventListener('input', e => { if (e.target.name === 'bez' && !hakenManuell) { clearTimeout(hakenTimer); hakenTimer = setTimeout(hakenAuto, 300); } });
+document.getElementById('haken_auto').addEventListener('click', e => { e.preventDefault(); hakenManuell = false; hakenAuto(); });
+
+// ---- Lieferscheine: Positionen auswählen und einfügen ----
+const lsSel = document.getElementById('ls_sel'), lsPanel = document.getElementById('ls_panel'), lsTab = document.querySelector('#ls_tab tbody');
+const lsPending = {};        // schon eingefügte, noch nicht gespeicherte Mengen je Position
+let lsAktuell = [];
+const fmt = x => String(Math.round(x * 1000) / 1000).replace('.', ',');
+document.getElementById('ls_zeigen').addEventListener('click', async () => {
+  const id = lsSel.value; if (!id) return;
+  lsAktuell = await (await fetch('/api/lieferschein/' + id)).json();
+  lsTab.innerHTML = '';
+  lsAktuell.forEach((p, i) => {
+    const rest = p.rest - (lsPending[p.pid] || 0);
+    if (rest <= 0.0001) return;
+    const tr = document.createElement('tr'); tr.dataset.i = i; tr.dataset.rest = rest;
+    tr.innerHTML = `<td style="width:30px"><input type="checkbox" class="lsck" checked></td><td>${esc(p.bez)}</td>
+      <td style="width:190px" class="r">Menge <input class="zahl lsm" type="text" value="${fmt(rest)}" style="width:70px"> <span class="hinweis">von ${fmt(rest)}</span></td>
+      <td class="r" style="width:90px">${Number(p.preis).toFixed(2)} €</td>`;
+    lsTab.appendChild(tr);
+  });
+  lsPanel.hidden = false;
+});
+document.getElementById('ls_zu').addEventListener('click', () => { lsPanel.hidden = true; });
+document.getElementById('ls_uebernehmen').addEventListener('click', () => {
+  let n = 0;
+  lsTab.querySelectorAll('tr').forEach(tr => {
+    if (!tr.querySelector('.lsck').checked) return;
+    const p = lsAktuell[+tr.dataset.i], rest = +tr.dataset.rest;
+    const m = Math.min(num(tr.querySelector('.lsm').value), rest); if (m <= 0) return;
+    let z = [...tb.querySelectorAll('tr')].find(r => !r.querySelector('input[name=bez]').value.trim() && !r.querySelector('input[name=art]').value.trim());   // leere Zeile wiederverwenden
+    if (!z) z = zeile();
+    z.querySelector('input[name=bez]').value = p.bez;
+    z.querySelector('input[name=art]').value = p.art || '';
+    z.querySelector('input[name=menge]').value = fmt(m);
+    z.querySelector('input[name=preis]').value = Number(p.preis).toFixed(2);
+    const h = document.createElement('input'); h.type = 'hidden'; h.name = 'lz'; h.value = p.pid + ':' + m;
+    document.getElementById('nform').appendChild(h); z._lz = h;       // fällt weg, wenn die Zeile wieder entfernt wird
+    lsPending[p.pid] = (lsPending[p.pid] || 0) + m; n++;
+  });
+  if (!n) return;
+  const nr = lsSel.selectedOptions[0] ? lsSel.selectedOptions[0].textContent.split(' · ')[0] : '';
+  lsPanel.hidden = true; lsSel.value = '';
+  document.getElementById('ls_eingefuegt').insertAdjacentHTML('afterbegin', `<div>&#10003; ${n} Position(en) aus Lieferschein <strong>${esc(nr)}</strong> eingefügt</div>`);
+  rechnen(); if (!hakenManuell) hakenAuto();
+});
+// Zeile entfernen: zugehörige Lieferschein-Zuordnung zurücknehmen
+tb.addEventListener('click', e => {
+  if (!e.target.classList.contains('weg')) return;
+  const tr = e.target.closest('tr');
+  if (tr._lz) { const [pid, m] = tr._lz.value.split(':'); lsPending[pid] = Math.max(0, (lsPending[pid] || 0) - +m); tr._lz.remove(); }
+}, true);
+document.getElementById('ls_neu_laden').addEventListener('click', async () => {
+  const liste = await (await fetch('/api/lieferscheine')).json();
+  lsSel.innerHTML = '<option value="">– Lieferschein wählen –</option>' + liste.map(l =>
+    `<option value="${l.id}">${esc(l.nummer)} · ${l.datum.split('-').reverse().join('.')} · ${esc(l.lieferant)} · ${l.anzahl} offene Pos.</option>`).join('');
+});
+
+// Baumaschinen zählen in Betriebsstunden: Einheit bei neuen Nachweisen passend vorwählen
+const fzSel = document.getElementById('fahrzeug_id'), einheitSel = document.getElementById('stand_einheit');
+function einheitVorschlag() {
+  if ({{ 'true' if id else 'false' }}) return;
+  const o = fzSel.selectedOptions[0];
+  if (o && o.value) { einheitSel.value = o.dataset.klasse === 'Baumaschine' ? 'h' : 'km'; nachEinheit(); }
+}
+fzSel.addEventListener('change', einheitVorschlag); einheitVorschlag();
+
+// Etikett-Haken automatisch bei Kundendienst-Aufträgen setzen (nur bei neuen Nachweisen)
+const art = document.getElementById('auftragsart'), cb = document.getElementById('etikett_cb');
+function etikettVorschlag() { if (!{{ 'true' if id else 'false' }}) cb.checked = /kundendienst|wartung/i.test(art.value); }
+art.addEventListener('input', etikettVorschlag); etikettVorschlag();
+// Klimaservice-Etikett vorschlagen, wenn Auftragsart oder eine Position nach Klima aussieht (nur bei neuen Nachweisen)
+const klimaCb = document.getElementById('klima_cb');
+function klimaVorschlag() {
+  if ({{ 'true' if id else 'false' }}) return;
+  const text = art.value + ' ' + [...tb.querySelectorAll('input[name=bez]')].map(i => i.value).join(' ');
+  klimaCb.checked = /klima|k[äa]ltemittel|r\s?-?1234\s?yf|r\s?-?134\s?a/i.test(text);
+}
+art.addEventListener('input', klimaVorschlag); tb.addEventListener('input', klimaVorschlag); klimaVorschlag();
+
+if (!tb.children.length) zeile();
+rechnen();
+</script>
+{% endblock %}

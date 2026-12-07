@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% macro v(name, default='') %}{{ a[name] if a and a[name] is not none else default }}{% endmacro %}
+{% block titel %}Artikel bearbeiten{% endblock %}
+{% block ueberschrift %}Artikel bearbeiten{% endblock %}
+{% from "_modell.html" import ansicht %}
+{% block inhalt %}
+{% if info %}<div class="infobox">{{ info }}</div>{% endif %}
+{% if fehler %}<div class="fehler">{{ fehler }}</div>{% endif %}
+<form method="post" style="max-width:760px">
+  <input type="hidden" name="q" value="{{ q }}">
+  <div class="fuss fuss-oben">
+    <a class="btn" href="{{ url_for('artikel_liste', q=q) }}">&larr; Zurück{{ ' zur Suche „' ~ q ~ '“' if q }}</a>
+    <div class="rechts">
+      {% if id %}
+      <button class="btn gefahr" type="submit" formaction="{{ url_for('artikel_loeschen', id_=id) }}" formnovalidate
+              onclick="return confirm('Artikel wirklich löschen? Bereits erstellte Nachweise bleiben unverändert.')">Löschen</button>
+      {% endif %}
+      <button class="btn primaer" type="submit">OK</button>
+    </div>
+  </div>
+
+  <fieldset><legend>Artikel</legend>
+    <div class="raster">
+      <div class="c12" style="grid-column: span 12"><label for="bezeichnung">Bezeichnung</label><input type="text" id="bezeichnung" name="bezeichnung" value="{{ v('bezeichnung') }}" autofocus required></div>
+      <div class="c12" style="grid-column: span 12"><label for="bezeichnung2">Zusatzbezeichnung</label><input type="text" id="bezeichnung2" name="bezeichnung2" value="{{ v('bezeichnung2') }}"></div>
+      <div class="c4"><label for="artnummer">Artikelnummer</label><input type="text" id="artnummer" name="artnummer" value="{{ v('artnummer') }}"></div>
+      <div class="c4"><label for="hersteller">Hersteller</label><input type="text" id="hersteller" name="hersteller" value="{{ v('hersteller') }}"></div>
+      <div class="c4"><label for="ean">EAN</label><input type="text" id="ean" name="ean" value="{{ v('ean') }}"></div>
+      <div class="c4"><label for="warengruppe">Warengruppe</label><input type="text" id="warengruppe" name="warengruppe" value="{{ v('warengruppe') }}"></div>
+      <div class="c2"><label for="einheit">Einheit</label><input type="text" id="einheit" name="einheit" value="{{ v('einheit') }}" placeholder="Stk"></div>
+      <div class="c3"><label for="vk">VK netto (optional)</label><input class="zahl" type="text" id="vk" name="vk" value="{{ '%.2f'|format(a['vk'] or 0) if a else '' }}"></div>
+      <div class="c3"><label for="ek">EK netto (optional)</label><input class="zahl" type="text" id="ek" name="ek" value="{{ '%.2f'|format(a['ek'] or 0) if a else '' }}"></div>
+      <div class="c6"><label for="ersetzt_durch">Ersetzt durch / Alternative</label><input type="text" id="ersetzt_durch" name="ersetzt_durch" value="{{ v('ersetzt_durch') }}"></div>
+    </div>
+  </fieldset>
+  <fieldset><legend>Notiz (wird mitgesucht)</legend><textarea name="notiz" rows="3">{{ v('notiz') }}</textarea></fieldset>
+</form>
+
+{% if id and a %}
+<fieldset style="max-width:760px"><legend>3D-Modell</legend>
+  {{ ansicht(a) }}
+  <form method="post" enctype="multipart/form-data" action="{{ url_for('artikel_modell_hochladen', id_=id) }}" class="leiste" style="margin-top:10px">
+    <input type="hidden" name="q" value="{{ q }}">
+    <div><label for="modell">{{ 'Modell ersetzen' if a['modell_glb'] or a['modell_usdz'] else 'Scan hochladen' }} (GLB, optional zusätzlich USDZ)</label>
+      <input type="file" id="modell" name="modell" multiple></div>
+    <button class="btn primaer" type="submit">Hochladen</button>
+    {% if a['modell_glb'] or a['modell_usdz'] %}
+    <button class="btn gefahr" type="submit" formaction="{{ url_for('artikel_modell_loeschen', id_=id) }}" formnovalidate
+            onclick="return confirm('3D-Modell wirklich löschen?')">Modell löschen</button>
+    {% endif %}
+  </form>
+  <p class="hinweis">Scan z. B. mit Scaniverse, Polycam oder KIRI Engine im Objekt-Modus, als <b>GLB</b> exportieren und in „Dateien“ sichern, dann hier hochladen.
+  Eine zusätzliche <b>USDZ</b> verbessert die AR-Ansicht auf iPad/iPhone (ohne sie wird die GLB umgewandelt).</p>
+</fieldset>
+{% elif not id %}
+<p class="hinweis">Ein 3D-Modell kann nach dem ersten Speichern hinzugefügt werden.</p>
+{% endif %}
+{% endblock %}

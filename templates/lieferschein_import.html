@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block titel %}Lieferschein importieren{% endblock %}
+{% block ueberschrift %}Lieferschein importieren{% endblock %}
+{% block inhalt %}
+{% if ergebnis %}
+  <div class="infobox" style="border-left-color: var(--gruen)">
+    {{ ergebnis.ls }} Lieferschein(e) gespeichert{% if ergebnis.nummern %} ({{ ergebnis.nummern|join(', ') }}){% endif %}:
+    <strong>{{ ergebnis.neu }}</strong> Artikel neu in die Artikelliste, bei <strong>{{ ergebnis.akt }}</strong> vorhandenen Artikeln wurde der Einkaufspreis aktualisiert.
+  </div>
+  {% if paper %}
+    {% if paper.ok %}<div class="infobox" style="border-left-color: var(--gruen)">{{ paper.ok }} Scan(s) an Paperless übergeben.</div>{% endif %}
+    {% if paper.fehler %}<div class="fehler">{{ paper.fehler }} Scan(s) konnten nicht an Paperless übergeben werden – Details und „Erneut senden“ unter „Zu den Lieferscheinen“.</div>{% endif %}
+  {% endif %}
+  <p>{% if letztes_fz %}<a class="btn" href="{{ url_for('fahrzeug_bearbeiten', id_=letztes_fz['id']) }}">&larr; Zurück zum Fahrzeug {{ letztes_fz['kennzeichen'] or (letztes_fz['marke'] ~ ' ' ~ letztes_fz['modell']) }}</a>{% endif %}
+     <a class="btn" href="{{ url_for('artikel_liste') }}">Zur Artikelliste</a>
+     <a class="btn primaer" href="{{ url_for('lieferscheine_liste') }}">Zu den Lieferscheinen</a>
+     <a class="btn" href="{{ url_for('lieferschein_import') }}">Weiteren importieren</a></p>
+{% elif gesendet %}
+  {% if not docs %}<div class="fehler">Bitte mindestens eine PDF-Datei auswählen.</div>{% endif %}
+  <form method="post" action="{{ url_for('lieferschein_speichern') }}">
+    {% set ns = namespace(i=0) %}
+    {% for d in docs %}
+      {% if d.fehler %}
+        <fieldset><legend>{{ d.datei }}</legend><div class="fehler">{{ d.fehler }}</div></fieldset>
+      {% elif d.doppelt %}
+        <fieldset><legend>{{ d.datei }}</legend><div class="infobox">Lieferschein {{ d.nummer }} wurde schon importiert (übersprungen).
+          <a href="{{ url_for('lieferscheine_liste') }}">Zu den Lieferscheinen</a></div></fieldset>
+      {% else %}
+        {% set i = ns.i %}{% set ns.i = ns.i + 1 %}
+        <fieldset class="tabellenmaske"><legend>{{ d.datei }}</legend>
+          {% for w in d.warnungen %}<div class="fehler">{{ w }}</div>{% endfor %}
+          <div class="raster">
+            <div class="c3"><label>Lieferschein-Nr.</label><input type="text" name="d{{ i }}_nummer" value="{{ d.nummer }}">
+              <input type="hidden" name="d{{ i }}_datei" value="{{ d.gespeichert }}"><input type="hidden" name="d{{ i }}_orig" value="{{ d.datei }}"></div>
+            <div class="c3"><label>Datum</label><input type="date" name="d{{ i }}_datum" value="{{ d.datum }}"></div>
+            <div class="c6"><label>Lieferant</label><input type="text" name="d{{ i }}_lieferant" value="{{ d.lieferant }}"></div>
+            <div class="c12" style="grid-column: span 12"><label>Empfänger (nur zur Info)</label><input type="text" name="d{{ i }}_empfaenger" value="{{ d.empfaenger }}"></div>
+          </div>
+          {% if d.ocr_text %}<details style="margin:6px 0"><summary class="hinweis">Erkannten Text anzeigen</summary>
+            <pre style="white-space:pre-wrap;font-size:12px;max-height:260px;overflow:auto;background:#fff;border:1px solid #ccd;padding:6px">{{ d.ocr_text }}</pre></details>{% endif %}
+          <p class="hinweis">Die Texterkennung von Scans macht manchmal Fehler – bitte kurz prüfen und bei Bedarf korrigieren.
+            Zeilen mit × werden nicht übernommen. Der Preis gilt als Einkaufspreis (netto).</p>
+          <table class="liste" id="t{{ i }}">
+            <thead><tr><th>Art.-Nr.</th><th>Bezeichnung</th><th>Hersteller</th><th class="r" style="width:80px">Menge</th><th style="width:80px">Einh.</th><th class="r" style="width:100px">EK-Preis</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+            {% for p in d.positionen %}
+              <tr>
+                <td><input type="text" name="d{{ i }}_art" value="{{ p.artnummer }}"><input type="hidden" name="d{{ i }}_edv" value="{{ p.edv }}"></td>
+                <td><input type="text" name="d{{ i }}_bez" value="{{ p.bezeichnung }}"></td>
+                <td><input type="text" name="d{{ i }}_her" value="{{ p.hersteller }}"></td>
+                <td><input class="zahl" type="text" name="d{{ i }}_menge" value="{{ '%g'|format(p.menge) }}"></td>
+                <td><input type="text" name="d{{ i }}_einh" value="{{ p.einheit }}"></td>
+                <td><input class="zahl" type="text" name="d{{ i }}_preis" value="{{ '%.2f'|format(p.preis) }}"></td>
+                <td>{% if p.vorhanden %}<span class="hinweis">vorhanden – Preis wird aktualisiert</span>{% else %}<strong>neu</strong>{% endif %}</td>
+                <td><button type="button" class="btn klein weg" title="Zeile entfernen">×</button></td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+          <p><button type="button" class="btn zeile-plus" data-i="{{ i }}">+ Zeile</button></p>
+        </fieldset>
+      {% endif %}
+    {% endfor %}
+    {% if ns.i %}
+      <input type="hidden" name="n_docs" value="{{ ns.i }}">
+      <div class="fuss"><a class="btn" href="{{ url_for('artikel_liste') }}">Abbrechen</a>
+        <div class="rechts"><button class="btn primaer" type="submit">In Artikelliste übernehmen</button></div></div>
+    {% else %}
+      <p><a class="btn" href="{{ url_for('lieferschein_import') }}">Zurück</a></p>
+    {% endif %}
+  </form>
+  <script>
+  document.addEventListener('click', e => {
+    if (e.target.classList.contains('weg')) e.target.closest('tr').remove();
+    if (e.target.classList.contains('zeile-plus')) {
+      const i = e.target.dataset.i, tb = document.querySelector('#t' + i + ' tbody'), tr = document.createElement('tr');
+      tr.innerHTML = ['art', 'bez', 'her', 'menge', 'einh', 'preis'].map(k =>
+        `<td><input type="text" name="d${i}_${k}" ${k === 'menge' ? 'value="1" class="zahl"' : k === 'preis' ? 'value="0.00" class="zahl"' : ''}></td>`).join('')
+        + `<td><input type="hidden" name="d${i}_edv" value=""><strong>neu</strong></td><td><button type="button" class="btn klein weg">×</button></td>`;
+      tb.appendChild(tr); tr.querySelector('input').focus();
+    }
+  });
+  </script>
+{% else %}
+<div style="max-width:640px">
+<form method="post" action="{{ url_for('scan_start') }}">
+  <fieldset><legend>Vom Scanner (Firma)</legend>
+    <p>Lieferschein in den Scanner legen und hier starten – der Scan landet automatisch hier, wird gelesen und später in Paperless abgelegt.</p>
+    <button class="btn primaer" type="submit">🖨️ Jetzt scannen</button>
+  </fieldset>
+</form>
+</div>
+<form method="post" enctype="multipart/form-data" style="max-width:640px">
+  <fieldset><legend>Lieferschein (PDF)</legend>
+    <p>Mehrere Dateien auf einmal sind möglich, auch Scans – wenn das PDF Text enthält (Texterkennung im Scanner).</p>
+    <input type="file" name="dateien" accept=".pdf,application/pdf,image/*" multiple id="dateien">
+    <p class="hinweis">Du siehst vorher, was erkannt wurde, und kannst korrigieren. Neue Artikel kommen in die Artikelliste,
+      bei vorhandenen (gleiche Artikelnummer) wird der Einkaufspreis aktualisiert. Der Lieferschein bleibt gespeichert und kann
+      später im Nachweis eingefügt werden.</p>
+  </fieldset>
+  <fieldset><legend>Mit der Kamera aufnehmen</legend>
+    <p>Am Handy/Tablet: Lieferschein fotografieren. Mehrere Seiten nacheinander aufnehmen – sie werden zu <strong>einem</strong> Lieferschein (PDF).</p>
+    <input type="file" id="kamera" accept="image/*" capture="environment" style="display:none">
+    <input type="file" name="fotos" id="fotos" multiple style="display:none">
+    <p><button type="button" class="btn" id="foto-neu">📷 Seite fotografieren</button>
+      <span id="foto-anz" class="hinweis"></span></p>
+    <div id="foto-vorschau" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+    <p class="hinweis">Tipp: flach auflegen, gut beleuchtet, ganze Seite im Bild, möglichst gerade von oben.</p>
+  </fieldset>
+  <div class="fuss"><a class="btn" href="{{ url_for('artikel_liste') }}">Abbrechen</a>
+    <div class="rechts"><button class="btn primaer" type="submit">Weiter</button></div></div>
+</form>
+<script>
+(() => {
+  const kam = document.getElementById('kamera'), fotos = document.getElementById('fotos'),
+        vor = document.getElementById('foto-vorschau'), anz = document.getElementById('foto-anz'),
+        dat = document.getElementById('dateien');
+  let liste = [];
+  function neu() {
+    const dt = new DataTransfer(); liste.forEach(f => dt.items.add(f)); fotos.files = dt.files;
+    anz.textContent = liste.length ? liste.length + ' Seite(n) aufgenommen' : '';
+    vor.innerHTML = '';
+    liste.forEach((f, i) => {
+      const w = document.createElement('div'); w.style.position = 'relative';
+      const im = document.createElement('img'); im.src = URL.createObjectURL(f); im.style.height = '90px'; im.style.border = '1px solid #ccc';
+      const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.className = 'btn klein';
+      x.style.cssText = 'position:absolute;top:0;right:0'; x.onclick = () => { liste.splice(i, 1); neu(); };
+      w.append(im, x); vor.appendChild(w);
+    });
+    dat.required = !liste.length;
+  }
+  document.getElementById('foto-neu').onclick = () => kam.click();
+  kam.onchange = () => { if (kam.files[0]) { liste.push(kam.files[0]); kam.value = ''; neu(); } };
+  dat.required = true;
+})();
+</script>
+{% endif %}
+{% endblock %}

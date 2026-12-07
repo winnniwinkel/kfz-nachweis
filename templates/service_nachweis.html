@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block titel %}Service-Nachweis{% endblock %}
+{% block ueberschrift %}Externen Service erfassen{% endblock %}
+{% block inhalt %}
+{% if request.args.get('etikett') %}<div class="{{ 'fehler' if request.args.get('etikett') == 'fehler' else 'infobox' }}">{{ request.args.get('meldung') }}</div>{% endif %}
+<div class="infobox">Für <strong>{{ fz['kennzeichen'] or '(ohne Kennzeichen)' }} – {{ fz['marke'] }} {{ fz['modell'] }}</strong>: Wenn ein Service von einer Fremdfirma gemacht wurde, hier den Nachweis (Servicebericht, Rechnung, Prüfbescheinigung) einscannen. Er wird bei den Dokumenten dieser Maschine abgelegt.</div>
+
+<form method="post" enctype="multipart/form-data" id="formular">
+  <fieldset><legend>Service</legend>
+    <div class="raster">
+      <div class="c3"><label for="datum">Datum des Service</label>
+        <input type="date" id="datum" name="datum" value="{{ heute }}" required></div>
+      <div class="c4"><label for="firma">Durchgeführt von (Firma)</label>
+        <input type="text" id="firma" name="firma" placeholder="z. B. Hatz-Service Müller"></div>
+      <div class="c5"><label for="was">Was wurde gemacht? (optional)</label>
+        <input type="text" id="was" name="was" placeholder="z. B. Inspektion, Hydraulikschlauch getauscht"></div>
+    </div>
+  </fieldset>
+
+  <fieldset><legend>Nachweis</legend>
+    <p><button type="button" class="btn primaer" id="scan-knopf">🖨️ Jetzt scannen</button>
+      <button type="button" class="btn" id="foto-neu">📷 Seite fotografieren</button>
+      <span class="hinweis">oder Datei wählen:</span>
+      <input type="file" name="dateien" id="dateien" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.doc,.docx,.xls,.xlsx,.odt,.ods,.txt,.csv,.zip"></p>
+    <div id="meldung" class="hinweis"></div>
+    <input type="file" id="kamera" accept="image/*" capture="environment" style="display:none">
+    <input type="file" name="fotos" id="fotos" multiple style="display:none">
+    <div id="vorschau" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"></div>
+    <div class="hinweis">Mehrere Seiten werden zu <strong>einem</strong> PDF. „Jetzt scannen“ nutzt den Brother-Scanner in der Firma (Papier in den Einzug legen).</div>
+  </fieldset>
+
+  <p><a class="btn" href="{{ zurueck }}">Abbrechen</a>
+     <button class="btn primaer" type="submit" id="speichern">Nachweis speichern</button></p>
+</form>
+
+{% if fruehere %}
+<fieldset><legend>Bisherige Service-Nachweise dieser Maschine</legend>
+  <table class="liste"><tbody>
+  {% for d in fruehere %}<tr><td><a href="{{ url_for('dokument_ansehen', did=d['id']) }}" target="_blank">{{ d['titel'] }}</a></td>
+    <td class="hinweis">{{ d['erstellt'][:10] }}</td></tr>{% endfor %}
+  </tbody></table>
+</fieldset>
+{% endif %}
+
+<script>
+(() => {
+  const fotos = document.getElementById('fotos'), kam = document.getElementById('kamera'), vor = document.getElementById('vorschau'),
+        meld = document.getElementById('meldung'), knopf = document.getElementById('scan-knopf');
+  let seiten = [];
+  const zeigen = () => {
+    const dt = new DataTransfer(); seiten.forEach(f => dt.items.add(f)); fotos.files = dt.files;
+    vor.innerHTML = '';
+    seiten.forEach((f, i) => {
+      const w = document.createElement('div'); w.style.cssText = 'position:relative';
+      const im = document.createElement('img'); im.style.cssText = 'height:90px;border:1px solid #9bb';
+      if (f.type.startsWith('image/')) im.src = URL.createObjectURL(f); else { im.alt = f.name; im.src = ''; im.style.width = '70px'; }
+      const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.className = 'btn klein';
+      x.style.cssText = 'position:absolute;top:0;right:0'; x.onclick = () => { seiten.splice(i, 1); zeigen(); };
+      w.append(im); if (!f.type.startsWith('image/')) { const t = document.createElement('div'); t.className = 'hinweis'; t.textContent = '📄 ' + f.name; w.append(t); }
+      w.append(x); vor.append(w);
+    });
+    meld.textContent = seiten.length ? seiten.length + ' Seite(n) bereit.' : '';
+  };
+  document.getElementById('foto-neu').onclick = () => kam.click();
+  kam.onchange = () => { if (kam.files[0]) { seiten.push(kam.files[0]); kam.value = ''; zeigen(); } };
+
+  knopf.onclick = async () => {
+    knopf.disabled = true; meld.className = 'hinweis'; meld.textContent = 'Scan-Auftrag wird angelegt …';
+    let id; try { id = (await (await fetch("{{ url_for('scan_start_json') }}", {method: 'POST'})).json()).id; }
+    catch (e) { meld.className = 'fehler'; meld.textContent = 'Scan konnte nicht gestartet werden.'; knopf.disabled = false; return; }
+    meld.textContent = 'Bitte den Nachweis in den Einzug des Scanners legen – der Scan startet gleich von selbst …';
+    for (let i = 0; i < 120; i++) {
+      await new Promise(r => setTimeout(r, 1500));
+      let s; try { s = await (await fetch('/lieferschein/scan/' + id + '/status')).json(); } catch (e) { continue; }
+      if (s.status === 'laeuft') meld.textContent = 'Scanner arbeitet …';
+      if (s.status === 'fehler') { meld.className = 'fehler'; meld.textContent = s.fehler || 'Scan fehlgeschlagen.'; knopf.disabled = false; return; }
+      if (s.status === 'fertig') {
+        const b = await (await fetch('/lieferschein/scan/' + id + '/datei')).blob();
+        seiten.push(new File([b], 'Scan_' + id + '.pdf', {type: 'application/pdf'})); zeigen();
+        meld.textContent = 'Scan fertig. Für weitere Seiten nochmal „Jetzt scannen“ – sonst „Nachweis speichern“.'; knopf.disabled = false; return;
+      }
+    }
+    meld.className = 'fehler'; meld.textContent = 'Zeitüberschreitung – der Scan-Rechner hat nicht geantwortet.'; knopf.disabled = false;
+  };
+})();
+</script>
+{% endblock %}

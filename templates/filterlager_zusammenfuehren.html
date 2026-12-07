@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block titel %}Filter zusammenführen{% endblock %}
+{% block ueberschrift %}Doppelte Filter zusammenführen{% endblock %}
+{% block inhalt %}
+{% if gruppen %}
+<div class="infobox">Diese Einträge haben dieselbe Nummer, nur anders geschrieben (z. B. Leerzeichen, „x“ am Ende oder Herstellername davor).
+Beim Zusammenführen bleibt die <strong>längste Schreibweise</strong>, die Bestände werden <strong>addiert</strong>. Foto, Bezeichnung und Ort werden übernommen, falls beim behaltenen Eintrag leer.</div>
+<form method="post" onsubmit="return confirm('{{ gruppen|length }} Gruppe(n) wirklich zusammenführen?')">
+  {% for g in gruppen %}
+  <fieldset><legend>Gruppe {{ loop.index }}</legend>
+    <table class="liste"><tbody>
+    {% for f in g %}<tr><td style="width:60px">{% if f['foto'] %}<img src="{{ url_for('filterfoto', name='k_' + f['foto']) }}" style="height:40px" alt="">{% endif %}</td>
+      <td><strong>{{ f['artnummer'] }}</strong> {{ f['bezeichnung'] }}</td><td class="r">{{ f['bestand'] }} Stück</td><td>{{ f['ort'] }}</td></tr>{% endfor %}
+    </tbody></table>
+  </fieldset>
+  {% endfor %}
+  <p><button class="btn primaer" type="submit">Alle {{ gruppen|length }} Gruppe(n) zusammenführen</button>
+     <a class="btn" href="{{ url_for('filterlager_liste') }}">Abbrechen</a></p>
+</form>
+{% else %}<div class="leer">Keine Einträge mit gleicher Nummer gefunden.</div>
+<p><a class="btn" href="{{ url_for('filterlager_liste') }}">Zurück zum Filterlager</a></p>{% endif %}
+{% endblock %}

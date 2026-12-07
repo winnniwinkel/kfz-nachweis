@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block titel %}Etiketten{% endblock %}
+{% block ueberschrift %}Etiketten{% endblock %}
+{% block inhalt %}
+{% if request.args.get('etikett') %}<div class="{{ 'fehler' if request.args.get('etikett') == 'fehler' else 'infobox' }}"{% if request.args.get('etikett') == 'ok' %} style="border-left-color: var(--gruen)"{% endif %}>{{ request.args.get('meldung') }}</div>{% endif %}
+<h3>Wartet auf den Drucker ({{ offen|length }})</h3>
+{% if offen %}
+<p class="hinweis">Diese Etiketten sind gespeichert und werden automatisch gedruckt, sobald der Drucker erreichbar ist (Prüfung alle 30 Sekunden).</p>
+<table class="liste">
+  <thead><tr><th>Nr.</th><th>Etikett</th><th>Erstellt</th><th>Letzter Fehler</th><th></th></tr></thead>
+  <tbody>
+  {% for e in offen %}
+    <tr><td>{{ e['id'] }}</td><td><a href="{{ url_for('etikett_ansehen', id_=e['id']) }}">{{ e['titel'] or 'Etikett' }}</a>{% if e['nachweis_id'] %} – <a href="{{ url_for('nachweis_bearbeiten', id_=e['nachweis_id']) }}">Nachweis {{ e['nachweis_id'] }}</a>{% endif %}</td>
+      <td>{{ e['erstellt'] }}</td><td>{{ e['fehler'] }}</td>
+      <td style="white-space:nowrap">
+        <form method="post" action="{{ url_for('etikett_nochmal', id_=e['id']) }}" style="display:inline"><button class="btn klein" type="submit">Jetzt drucken</button></form>
+        <form method="post" action="{{ url_for('etikett_loeschen', id_=e['id']) }}" style="display:inline" onsubmit="return confirm('Etikett verwerfen?')"><button class="btn klein gefahr" type="submit">Verwerfen</button></form>
+      </td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<form method="post" action="{{ url_for('etiketten_alle') }}" style="margin-top:8px"><button class="btn primaer" type="submit">Alle offenen jetzt drucken</button></form>
+{% else %}<div class="leer">Nichts offen.</div>{% endif %}
+
+<h3 style="margin-top:24px">Zuletzt gedruckt</h3>
+{% if erledigt %}
+<table class="liste">
+  <thead><tr><th>Nr.</th><th>Etikett</th><th>Gedruckt</th><th></th></tr></thead>
+  <tbody>
+  {% for e in erledigt %}
+    <tr><td>{{ e['id'] }}</td><td><a href="{{ url_for('etikett_ansehen', id_=e['id']) }}">{{ e['titel'] or 'Etikett' }}</a>{% if e['nachweis_id'] %} – <a href="{{ url_for('nachweis_bearbeiten', id_=e['nachweis_id']) }}">Nachweis {{ e['nachweis_id'] }}</a>{% endif %}</td><td>{{ e['gedruckt'] }}</td>
+      <td><form method="post" action="{{ url_for('etikett_nochmal', id_=e['id']) }}" style="display:inline"><button class="btn klein" type="submit">Nochmal drucken</button></form></td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<div class="leer">Noch nichts gedruckt.</div>{% endif %}
+{% endblock %}

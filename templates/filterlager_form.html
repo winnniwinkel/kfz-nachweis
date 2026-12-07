@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block titel %}Filter{% endblock %}
+{% block ueberschrift %}Filter {{ f['artnummer'] }}{% endblock %}
+{% from "_modell.html" import ansicht %}
+{% block inhalt %}
+<form method="post">
+  <div class="leiste"><a class="btn" href="{{ url_for('filterlager_liste') }}">Zurück</a>
+    <button class="btn primaer" type="submit">Speichern</button></div>
+  <fieldset><legend>Filter</legend>
+    <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start">
+      {% if f['foto'] %}<a href="{{ url_for('filterfoto', name=f['foto']) }}" target="_blank"><img src="{{ url_for('filterfoto', name='k_' + f['foto']) }}" style="max-height:200px;border:1px solid #9bb;border-radius:4px" alt=""></a>{% endif %}
+      <div class="raster" style="flex:1;min-width:300px">
+        <div class="c4"><label for="artnummer">Nummer</label><input type="text" id="artnummer" name="artnummer" value="{{ f['artnummer'] }}"></div>
+        <div class="c8"><label for="bezeichnung">Bezeichnung</label><input type="text" id="bezeichnung" name="bezeichnung" value="{{ f['bezeichnung'] }}"></div>
+        <div class="c4"><label for="art">Art</label><select id="art" name="art"><option value=""></option>{% for a in arten %}<option {{ 'selected' if a == f['art'] }}>{{ a }}</option>{% endfor %}</select></div>
+        <div class="c4"><label for="hersteller">Hersteller</label><input type="text" id="hersteller" name="hersteller" value="{{ f['hersteller'] }}"></div>
+        <div class="c2"><label for="bestand">Bestand</label><input type="number" id="bestand" name="bestand" min="0" value="{{ f['bestand'] }}"></div>
+        <div class="c2"><label for="ort">Lagerort</label><input type="text" id="ort" name="ort" value="{{ f['ort'] }}"></div>
+        <div class="c12" style="grid-column: span 12"><label for="notiz">Notiz (z. B. passt für …)</label><textarea id="notiz" name="notiz" rows="2">{{ f['notiz'] }}</textarea></div>
+      </div>
+    </div>
+  </fieldset>
+</form>
+{% if art_mod %}
+<fieldset><legend>3D-Modell (aus Artikel <a href="{{ url_for('artikel_bearbeiten', id_=art_mod['id']) }}">{{ art_mod['artnummer'] }}</a>)</legend>
+  {{ ansicht(art_mod, '320px') }}
+</fieldset>
+{% endif %}
+<fieldset><legend>Wo wurde dieser Filter verwendet? ({{ n['anzahl'] }}×)</legend>
+  {% if n['liste'] %}
+  <table class="liste"><thead><tr><th>Datum</th><th>Fahrzeug / Maschine</th><th class="r">Menge</th></tr></thead><tbody>
+  {% for datum, nid, fid, menge in n['liste'] %}
+    <tr class="zeile" onclick="location.href='{{ url_for('nachweis_bearbeiten', id_=nid) }}'">
+      <td>{{ datum|datum }}</td>
+      <td>{% if fid and fid in fahrz %}{{ fahrz[fid]['kennzeichen'] }} {{ fahrz[fid]['marke'] }} {{ fahrz[fid]['modell'] }}{% else %}–{% endif %}</td>
+      <td class="r">{{ menge }}</td></tr>
+  {% endfor %}</tbody></table>
+  {% else %}<div class="hinweis">In keinem Nachweis gefunden – wenn dieser Filter zu keiner Maschine mehr passt, kann er raus.</div>{% endif %}
+</fieldset>
+<form method="post" action="{{ url_for('filterlager_loeschen', id_=f['id']) }}" onsubmit="return confirm('Filter wirklich aus dem Lager löschen?')">
+  <button class="btn" type="submit">Aus dem Lager löschen</button></form>
+{% endblock %}

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block titel %}Fahrzeuge{% endblock %}
+{% block ueberschrift %}Fahrzeuge{% endblock %}
+{% block inhalt %}
+<form class="leiste" method="get">
+  <div><label for="q">Suche</label><input class="such" type="search" id="q" name="q" value="{{ q }}" autofocus></div>
+  <div><label for="col">in Spalte</label>
+    <select class="spalte" id="col" name="col">
+      {% for k, v in suchspalten.items() %}<option value="{{ k }}" {{ 'selected' if k == col }}>{{ v }}</option>{% endfor %}
+    </select></div>
+  <input type="hidden" name="b" value="{{ b }}">
+  <button class="btn" type="submit">Suchen</button>
+  {% if q or b != '*' %}<a class="btn" href="{{ url_for('fahrzeuge') }}">Zurücksetzen</a>{% endif %}
+  <div style="margin-left:auto; display:flex; gap:10px">
+    <a class="btn" href="{{ url_for('kategorien_einstellungen') }}">Kategorien ohne HU</a>
+    <a class="btn" href="{{ url_for('import_excel') }}">Excel-Import</a>
+    <a class="btn primaer" href="{{ url_for('fahrzeug_neu') }}">+ Neu</a>
+  </div>
+</form>
+<div class="buchstaben">
+  {% for z in buchstaben %}
+    <a href="{{ url_for('fahrzeuge', q=q, col=col, b=z) }}" class="{{ 'aktiv' if z == b }}">{{ z }}</a>
+  {% endfor %}
+</div>
+
+{% for kat, fz in gruppen.items() %}
+<details class="gruppe" {{ 'open' if offen or kat == oeffne }}>
+  <summary><strong>Kategorie : {{ kat }}</strong><span class="anz">({{ fz|length }})</span></summary>
+  <table class="liste">
+    <thead><tr><th class="r" style="width:90px">Int. Fz.-Nr.</th><th>Marke</th><th>Kennzeichen</th><th>Modell</th><th>Fz.-Ident.-Nr.</th><th>EZ</th><th>HU</th></tr></thead>
+    <tbody>
+    {% for f in fz %}
+      <tr class="zeile{{ ' fokus' if f['id'] == fokus }}" id="fz{{ f['id'] }}" onclick="location.href='{{ url_for('fahrzeug_bearbeiten', id_=f['id'], kat=kat or None, q=q or None, col=col if col != 'kennzeichen' else None, b=b if b != '*' else None) }}'">
+        <td class="r">{{ f['fz_nr'] }}</td><td>{{ f['marke'] }}</td><td>{{ f['kennzeichen'] }}</td>
+        <td>{{ f['modell'] }}</td><td>{{ f['fin'] }}</td><td>{{ f['erstzulassung']|datum }}</td><td>{{ f['hu']|monat }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</details>
+{% else %}
+  <div class="leer">Keine Fahrzeuge gefunden.</div>
+{% endfor %}
+
+<div class="fuss">
+  <span>{{ anzahl }} Fahrzeug(e)</span>
+  <div class="rechts">
+    <a class="btn" href="{{ url_for('kategorien_einstellungen') }}">Kategorien ohne HU</a>
+    <a class="btn" href="{{ url_for('import_excel') }}">Excel-Import (KFZ-Faktura)</a>
+    <a class="btn primaer" href="{{ url_for('fahrzeug_neu') }}">+ Neu</a>
+  </div>
+</div>
+{% endblock %}

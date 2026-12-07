@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block titel %}Filter erfassen{% endblock %}
+{% block ueberschrift %}Filter fotografieren{% endblock %}
+{% block inhalt %}
+<div class="infobox">Filter (oder die Beschriftung auf dem Karton) so fotografieren, dass die <strong>Nummer gut lesbar</strong> ist – möglichst nah ran, ohne Spiegelung. Das Programm liest die Nummer vor; du prüfst kurz und speicherst. Danach gleich den nächsten Filter.</div>
+<div id="kopf" style="margin:10px 0">
+  <input type="file" id="kamera" accept="image/*" capture="environment" style="display:none">
+  <input type="file" id="galerie" accept="image/*" style="display:none">
+  <button type="button" class="btn primaer" id="foto" style="font-size:1.15em;padding:12px 22px">📷 Filter fotografieren</button>
+  <button type="button" class="btn" id="aus-galerie">Foto aus Galerie</button>
+  <a class="btn" href="{{ url_for('filterlager_liste') }}">Zur Lagerliste</a>
+</div>
+<div id="meldung" class="hinweis"></div>
+
+<fieldset id="erfassung" hidden><legend>Erkannt – bitte prüfen</legend>
+  <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start">
+    <img id="vorschau" style="max-height:230px;max-width:300px;border:1px solid #9bb;border-radius:4px" alt="">
+    <div style="flex:1;min-width:280px">
+      <div class="hinweis" id="vorhanden" style="margin-bottom:6px"></div>
+      <div id="chips" style="margin-bottom:8px"></div>
+      <div class="raster">
+        <div class="c5"><label for="artnummer">Nummer</label><input type="text" id="artnummer" autocomplete="off"></div>
+        <div class="c7"><label for="bezeichnung">Bezeichnung (optional)</label><input type="text" id="bezeichnung" placeholder="z. B. Ölfilter Atlas 160 W"></div>
+        <div class="c4"><label for="art">Art</label><select id="art"><option value=""></option>{% for a in arten %}<option>{{ a }}</option>{% endfor %}</select></div>
+        <div class="c4"><label for="hersteller">Hersteller</label><input type="text" id="hersteller"></div>
+        <div class="c2"><label for="menge">Anzahl</label><input type="number" id="menge" min="1" value="1" inputmode="numeric"></div>
+        <div class="c2"><label for="ort">Lagerort</label><input type="text" id="ort" list="orte" placeholder="Regal 2"></div>
+      </div>
+      <datalist id="orte">{% for o in orte %}<option value="{{ o }}">{% endfor %}</datalist>
+      <details style="margin-top:6px"><summary class="hinweis" style="cursor:pointer">Gelesener Text</summary><pre id="text" style="white-space:pre-wrap;font-size:.8em;max-height:160px;overflow:auto"></pre></details>
+      <p style="margin-top:10px"><button type="button" class="btn primaer" id="speichern">Speichern &amp; nächster Filter</button>
+        <button type="button" class="btn" id="verwerfen">Verwerfen</button></p>
+    </div>
+  </div>
+</fieldset>
+
+<fieldset><legend>Heute erfasst</legend>
+  <ul id="liste" style="margin:0;padding-left:20px">{% for h in heute %}<li>{{ h['artnummer'] or h['bezeichnung'] }} <span class="hinweis">({{ h['bestand'] }} Stück im Lager)</span></li>{% endfor %}</ul>
+  {% if not heute %}<span class="hinweis" id="leer">Noch nichts.</span>{% endif %}
+</fieldset>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const kam = $('kamera'), gal = $('galerie'), meld = $('meldung'), box = $('erfassung');
+  let tmp = '';
+  const feld = ['artnummer', 'bezeichnung', 'art', 'hersteller', 'menge', 'ort'];
+  $('foto').onclick = () => kam.click();
+  $('aus-galerie').onclick = () => gal.click();
+  const verarbeiten = async inp => {
+    const f = inp.files[0]; inp.value = ''; if (!f) return;
+    meld.className = 'hinweis'; meld.textContent = 'Foto wird gelesen … (ein paar Sekunden)';
+    box.hidden = true; $('foto').disabled = true;
+    const fd = new FormData(); fd.append('foto', f);
+    let r;
+    try { r = await (await fetch("{{ url_for('filterlager_erkennen') }}", {method: 'POST', body: fd})).json(); }
+    catch (e) { meld.className = 'fehler'; meld.textContent = 'Das Foto konnte nicht verarbeitet werden.'; $('foto').disabled = false; return; }
+    $('foto').disabled = false;
+    if (r.fehler) { meld.className = 'fehler'; meld.textContent = r.fehler; return; }
+    tmp = r.tmp; meld.textContent = '';
+    $('vorschau').src = '/filterfoto/k_' + r.tmp;
+    const v = r.vorschlag;
+    $('artnummer').value = v.artnummer || ''; $('bezeichnung').value = v.bezeichnung || ''; $('art').value = v.art || '';
+    $('hersteller').value = v.hersteller || ''; $('menge').value = 1;
+    $('text').textContent = r.text || '(nichts gelesen)';
+    $('vorhanden').textContent = r.vorhanden && r.vorhanden.id
+      ? `Schon im Lager: ${r.vorhanden.artnummer} ${r.vorhanden.bezeichnung || ''} – ${r.vorhanden.bestand} Stück. Speichern erhöht den Bestand.` : '';
+    $('chips').innerHTML = r.kandidaten.length ? '<span class="hinweis">Gefundene Nummern – antippen zum Übernehmen:</span><br>' : '<span class="hinweis">Keine Nummer erkannt – bitte von Hand eintragen (oder näher / ohne Spiegelung neu fotografieren).</span>';
+    r.kandidaten.forEach(k => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn klein'; b.textContent = k; b.style.margin = '2px';
+      b.onclick = () => { $('artnummer').value = k; }; $('chips').append(b); });
+    box.hidden = false; box.scrollIntoView({behavior: 'smooth', block: 'start'});
+    (r.kandidaten.length ? $('menge') : $('artnummer')).focus();
+  };
+  kam.onchange = () => verarbeiten(kam); gal.onchange = () => verarbeiten(gal);
+  $('verwerfen').onclick = () => { box.hidden = true; tmp = ''; };
+  $('speichern').onclick = async () => {
+    const d = {tmp}; feld.forEach(k => d[k] = $(k).value);
+    $('speichern').disabled = true;
+    const res = await fetch("{{ url_for('filterlager_speichern') }}", {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(d)});
+    const r = await res.json(); $('speichern').disabled = false;
+    if (!res.ok) { meld.className = 'fehler'; meld.textContent = r.fehler || 'Speichern fehlgeschlagen.'; return; }
+    const li = document.createElement('li'); li.textContent = r.text; $('liste').prepend(li);
+    if ($('leer')) $('leer').remove();
+    box.hidden = true; tmp = ''; meld.className = 'infobox'; meld.textContent = '✓ ' + r.text + ' – nächsten Filter fotografieren.';
+    window.scrollTo({top: 0, behavior: 'smooth'});
+  };
+})();
+</script>
+{% endblock %}
