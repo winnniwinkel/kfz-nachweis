@@ -23,8 +23,9 @@
         <dt>Hersteller / Typ</dt><dd>{{ fz['marke'] if fz else '' }} {{ fz['modell'] if fz else '' }}</dd>
         <dt>Fabrik-Nr. / FIN</dt><dd>{{ fz['fin'] if fz else '' }}</dd>
         <dt>Baujahr / EZ</dt><dd>{{ fz['erstzulassung']|datum if fz else '' }}</dd>
-        <dt>Betriebsstunden</dt><dd>{{ u['betriebsstunden'] or '' }}</dd>
-        <dt>Hebezeugeinsatz</dt><dd>{{ 'ja' if u['hebezeug'] else 'nein' }}</dd>
+        <dt>Betriebsstd. / km</dt><dd>{{ u['betriebsstunden'] or '' }}</dd>
+        {% if vorlage.get('hebezeug') %}<dt>Hebezeugeinsatz</dt><dd>{{ 'ja' if u['hebezeug'] else 'nein' }}</dd>{% endif %}
+        {% if antrieb_text %}<dt>Antrieb</dt><dd>{{ antrieb_text }}</dd>{% endif %}
       </dl></div>
     <div><strong>Prüfung</strong>
       <dl>
@@ -37,7 +38,7 @@
 
   <table class="liste uvv-tabelle">
     <thead><tr><th>Prüfpunkt</th><th class="m">i. O.</th><th class="m">Mangel</th><th class="m">entf.</th></tr></thead>
-    {% for ab in abschnitte if not ab.get('nur_hebezeug') or u['hebezeug'] %}
+    {% for ab in abschnitte %}
     <tbody>
       <tr class="uvv-ab"><th colspan="4">{{ ab['titel'] }}</th></tr>
       {% for key, text, hinweis in ab['punkte'] %}{% set p = punkte.get(key, {}) %}

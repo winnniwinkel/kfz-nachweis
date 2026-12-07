@@ -3,9 +3,9 @@
 {% block ueberschrift %}UVV-Prüfung{% endblock %}
 {% block inhalt %}
 <div class="uvv">
-<div class="infobox uvv-kopf"><strong>{{ fz['kennzeichen'] or '(ohne Kennzeichen)' }} – {{ fz['marke'] }} {{ fz['modell'] }}</strong>
-{% if fz['fin'] %}Fz.-Nr./FIN: {{ fz['fin'] }}{% endif %}
-Prüfliste: {{ vorlage_titel }}{% if letzte_pruefung %} · letzte Prüfung {{ letzte_pruefung['datum']|datum }}{% endif %}</div>
+<div class="infobox uvv-kopf"><strong>{{ fz['kennzeichen'] or '(ohne Kennzeichen)' }} – {{ fz['marke'] }} {{ fz['modell'] }}</strong>{% if fz['fin'] %}
+Fz.-Nr./FIN: {{ fz['fin'] }}{% endif %}
+{% if fz['kategorie'] %}Kategorie: {{ fz['kategorie'] }}{% endif %}{% if letzte_pruefung %} · letzte Prüfung {{ letzte_pruefung['datum']|datum }}{% endif %}</div>
 <div id="entwurf" class="infobox" hidden>Es gibt einen nicht gespeicherten Entwurf für diese Maschine.
   <button type="button" class="btn klein primaer" id="entwurf_laden">Weiter ausfüllen</button>
   <button type="button" class="btn klein" id="entwurf_weg">Verwerfen</button></div>
@@ -18,10 +18,18 @@ Prüfliste: {{ vorlage_titel }}{% if letzte_pruefung %} · letzte Prüfung {{ le
     <div class="raster">
       <div class="c3"><label for="datum">Datum</label><input type="date" id="datum" name="datum" value="{{ u['datum'] }}" required></div>
       <div class="c5"><label for="pruefer">Prüfer/in (befähigte Person)</label><input type="text" id="pruefer" name="pruefer" value="{{ u['pruefer'] }}" required autocomplete="name"></div>
-      <div class="c4"><label for="betriebsstunden">Betriebsstunden</label><input type="number" inputmode="numeric" id="betriebsstunden" name="betriebsstunden" value="{{ u['betriebsstunden'] }}"></div>
+      <div class="c4"><label for="betriebsstunden">Betriebsstunden / km</label><input type="number" inputmode="numeric" id="betriebsstunden" name="betriebsstunden" value="{{ u['betriebsstunden'] }}"></div>
+      <div class="c8"><label for="vorlage_wahl">Prüfliste</label>
+        <select id="vorlage_wahl">{% for k, t in vorlagen.items() %}<option value="{{ k }}" {{ 'selected' if k == vorlage_name }}>{{ t }}{{ ' (passt zur Kategorie)' if k == vorschlag }}</option>{% endfor %}</select></div>
+      {% if vorlage.get('antriebe') %}
+      <div class="c4"><label for="antrieb">Antrieb</label>
+        <select id="antrieb" name="antrieb">{% for a in vorlage['antriebe'] %}<option value="{{ a }}" {{ 'selected' if a == u['antrieb'] }}>{{ antriebe[a] }}</option>{% endfor %}</select></div>
+      {% endif %}
     </div>
+    {% if vorlage.get('hebezeug') %}
     <label class="uvv-schalter"><input type="checkbox" name="hebezeug" value="1" id="hebezeug" {{ 'checked' if u['hebezeug'] }}>
       Maschine wird als Hebezeug eingesetzt (Lasthaken, Anschlagen von Lasten)</label>
+    {% endif %}
   </fieldset>
 
   <div class="uvv-stand" id="stand">
@@ -30,7 +38,7 @@ Prüfliste: {{ vorlage_titel }}{% if letzte_pruefung %} · letzte Prüfung {{ le
   </div>
 
   {% for ab in abschnitte %}
-  <fieldset class="uvv-abschnitt" {% if ab.get('nur_hebezeug') %}data-hebezeug="1"{% endif %}><legend>{{ ab['titel'] }}</legend>
+  <fieldset class="uvv-abschnitt" {% if ab.get('nur_hebezeug') %}data-hebezeug="1"{% endif %} {% if ab.get('antrieb') %}data-antrieb=" {{ ab['antrieb']|join(' ') }} "{% endif %}><legend>{{ ab['titel'] }}</legend>
     {% for key, text, hinweis in ab['punkte'] %}
     {% set p = punkte.get(key, {}) %}
     <div class="uvv-punkt" data-key="{{ key }}">
@@ -88,12 +96,22 @@ Prüfliste: {{ vorlage_titel }}{% if letzte_pruefung %} · letzte Prüfung {{ le
 
 <script>
 (() => {
-  const form = document.getElementById('uform'), heb = document.getElementById('hebezeug');
-  const ENTWURF = 'uvv-entwurf-{{ fz['id'] }}', IST_NEU = {{ 'false' if id else 'true' }};
-  const punkte = () => [...document.querySelectorAll('.uvv-punkt')].filter(p => !p.closest('[data-hebezeug]') || heb.checked);
+  const form = document.getElementById('uform'), heb = document.getElementById('hebezeug') || {checked: false, addEventListener() {}};
+  const antr = document.getElementById('antrieb');
+  const ENTWURF = 'uvv-entwurf-{{ fz['id'] }}-{{ vorlage_name }}', IST_NEU = {{ 'false' if id else 'true' }};
+  const sichtbar = f => (!f.dataset.hebezeug || heb.checked) && (!f.dataset.antrieb || (antr && f.dataset.antrieb.includes(' ' + antr.value + ' ')));
+  const punkte = () => [...document.querySelectorAll('.uvv-punkt')].filter(p => sichtbar(p.closest('fieldset')));
+  if (antr) antr.addEventListener('change', () => aktualisieren());
+  document.getElementById('vorlage_wahl').addEventListener('change', e => {
+    const angefangen = document.querySelector('.uvv-wahl input:checked');
+    if (angefangen && !confirm('Prüfliste wechseln? Bereits angekreuzte Punkte, die es in der neuen Liste nicht gibt, gehen verloren.')) {
+      e.target.value = '{{ vorlage_name }}'; return; }
+    const u = new URL(location.href); u.searchParams.set('vorlage', e.target.value); u.searchParams.set('fahrzeug_id', '{{ fz['id'] }}');
+    location.href = u.pathname + u.search;
+  });
 
   function aktualisieren() {
-    document.querySelectorAll('[data-hebezeug]').forEach(f => f.hidden = !heb.checked);
+    document.querySelectorAll('.uvv-abschnitt').forEach(f => f.hidden = !sichtbar(f));
     let io = 0, m = 0, na = 0, offen = 0;
     punkte().forEach(p => {
       const w = p.querySelector('input[type=radio]:checked');
@@ -161,6 +179,7 @@ Prüfliste: {{ vorlage_titel }}{% if letzte_pruefung %} · letzte Prüfung {{ le
   }
   function laden(d) {
     form.querySelectorAll('input[type=radio],input[type=checkbox]').forEach(x => x.checked = (d[x.name] || []).includes(x.value));
+    form.querySelectorAll('select[name]').forEach(x => { if (d[x.name]) x.value = d[x.name][0]; });
     form.querySelectorAll('input[type=text],input[type=date],input[type=number],textarea,input[type=hidden][data-monat]').forEach(x => {
       if (d[x.name]) x.value = d[x.name][0]; });
     felder.forEach(f => { if (d['@' + f.c.dataset.feld]) f.setzen(d['@' + f.c.dataset.feld]); });

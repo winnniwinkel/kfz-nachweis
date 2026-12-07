@@ -225,4 +225,9 @@ angelehnt an die BG BAU Prüfhinweise) ist fürs Handy gemacht: je Punkt „i. O
 Unterschrift von Prüfer und Betreiber mit dem Finger. Ein halb ausgefülltes Formular merkt sich der Browser (Entwurf).
 Beim Speichern entsteht das **Prüfprotokoll** (Drucken / als PDF speichern) und automatisch ein Nachweis „UVV-Prüfung“ in der Historie
 der Maschine (Betriebsstunden werden übernommen). Fotos liegen in `./daten/uvv/` (im Backup enthalten).
-Die Prüfpunkte stehen in `uvv.py` und lassen sich dort ergänzen (Schlüssel nicht umbenennen).
+**Prüflisten je Geräteart:** Bagger/Minibagger, Radlader, Walze, Straßenbaumaschine, Stampfer/Rüttelplatte, Motorsäge,
+Motorflex, Fugenschneider, handgeführtes Gerät (Laubbläser, Hammer, Kleingerät), Kompressor, Stromerzeuger, Pumpe/Vakuumpumpe,
+Kanalbaulaser, Anbaugerät, Fahrzeug (PKW/LKW/Bus, DGUV V70) und Anhänger/Tieflader. Die passende Liste wird aus der Kategorie der
+Maschine gewählt (danach: wie bei der letzten Prüfung) und lässt sich oben in der Prüfung umstellen. Bei Geräten mit
+verschiedenen Antrieben wählst du den Antrieb (Verbrenner, Elektro, Akku, Druckluft, Hydraulik) – es erscheinen nur die passenden Punkte.
+Die Prüfpunkte und die Zuordnung Kategorie → Prüfliste (`KATEGORIEN`) stehen in `uvv.py` und lassen sich dort ergänzen (Schlüssel nicht umbenennen).

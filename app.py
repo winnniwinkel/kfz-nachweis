@@ -152,7 +152,7 @@ CREATE TABLE IF NOT EXISTS uvv_pruefungen (
   id INTEGER PRIMARY KEY AUTOINCREMENT, fahrzeug_id INTEGER, nachweis_id INTEGER, vorlage TEXT DEFAULT 'bagger',
   datum TEXT DEFAULT '', pruefer TEXT DEFAULT '', betriebsstunden INTEGER DEFAULT 0, hebezeug INTEGER DEFAULT 0,
   punkte TEXT DEFAULT '{}', ergebnis TEXT DEFAULT '', mangel_frist TEXT DEFAULT '', naechste TEXT DEFAULT '',
-  bemerkung TEXT DEFAULT '', name_betreiber TEXT DEFAULT '', unterschrift_pruefer TEXT DEFAULT '',
+  bemerkung TEXT DEFAULT '', name_betreiber TEXT DEFAULT '', unterschrift_pruefer TEXT DEFAULT '', antrieb TEXT DEFAULT '',
   unterschrift_betreiber TEXT DEFAULT '', erstellt TEXT DEFAULT '', geaendert TEXT DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS uvv_fotos (
@@ -216,6 +216,8 @@ def init_db():
             c.execute(f"ALTER TABLE artikel ADD COLUMN {spalte} TEXT DEFAULT ''")
     if "daten" not in [r[1] for r in c.execute("PRAGMA table_info(etiketten)")]:
         c.execute("ALTER TABLE etiketten ADD COLUMN daten TEXT DEFAULT ''")
+    if "antrieb" not in [r[1] for r in c.execute("PRAGMA table_info(uvv_pruefungen)")]:      # UVV: Antriebsart (Verbrenner/Elektro/…)
+        c.execute("ALTER TABLE uvv_pruefungen ADD COLUMN antrieb TEXT DEFAULT ''")
     version = c.execute("PRAGMA user_version").fetchone()[0]
     if version < 1:
         # UVV-Prüfung wird nicht mehr geführt: früher importierte UVV-Termine einmalig entfernen
@@ -2634,7 +2636,7 @@ def _uvv_nachweis(uid):
     f = query("SELECT kunde_id FROM fahrzeuge WHERE id=?", (u["fahrzeug_id"],), one=True)
     punkte = json.loads(u["punkte"] or "{}")
     maengel = [f"{text}: {(punkte.get(k) or {}).get('n', '').strip() or 'Mangel'}"
-               for _ab, k, text, _h in uvv.alle_punkte(u["vorlage"], u["hebezeug"]) if (punkte.get(k) or {}).get("s") == "mangel"]
+               for _ab, k, text, _h in uvv.alle_punkte(u["vorlage"], u["hebezeug"], u["antrieb"]) if (punkte.get(k) or {}).get("s") == "mangel"]
     bem = uvv.ERGEBNISSE.get(u["ergebnis"], "")
     if u["naechste"]:
         bem += f"\nNächste Prüfung: {u['naechste'][5:7]}/{u['naechste'][:4]}"
@@ -2680,15 +2682,21 @@ def uvv_formular(id_=None):
     if not fz:
         return redirect(url_for("uvv_liste", waehlen=1))
     if request.method == "POST":
-        vorlage_name = request.form.get("vorlage", "bagger")
-        hebezeug = 1 if request.form.get("hebezeug") == "1" else 0
+        vorlage_name = request.form.get("vorlage", "")
+        if vorlage_name not in uvv.VORLAGEN:
+            vorlage_name = uvv.vorlage_fuer(fz["kategorie"], fz["fz_klasse"])
+        v = uvv.vorlage(vorlage_name)
+        hebezeug = 1 if v.get("hebezeug") and request.form.get("hebezeug") == "1" else 0
+        antrieb = request.form.get("antrieb", "")
+        if antrieb not in (v.get("antriebe") or []):
+            antrieb = uvv.antrieb_fuer(vorlage_name, fz["kategorie"])
         punkte = {}
-        for _ab, key, _t, _h in uvv.alle_punkte(vorlage_name, True):
+        for _ab, key, _t, _h in uvv.alle_punkte(vorlage_name, alle=True):
             s = request.form.get(f"p_{key}", "")
             n = request.form.get(f"n_{key}", "").strip()[:500]
             if s in uvv.STATUS or n:
                 punkte[key] = {"s": s if s in uvv.STATUS else "", "n": n}
-        z = uvv.zaehlen(punkte, vorlage_name, hebezeug)
+        z = uvv.zaehlen(punkte, vorlage_name, hebezeug, antrieb)
         ergebnis = request.form.get("ergebnis", "")
         if ergebnis not in uvv.ERGEBNISSE:
             ergebnis = "maengel" if z["mangel"] else "ok"
@@ -2696,7 +2704,7 @@ def uvv_formular(id_=None):
         jetzt = datetime.now().isoformat(timespec="seconds")
         d = {"fahrzeug_id": fz["id"], "vorlage": vorlage_name, "datum": datum,
              "pruefer": request.form.get("pruefer", "").strip()[:80],
-             "betriebsstunden": zahl(request.form.get("betriebsstunden", "0")), "hebezeug": hebezeug,
+             "betriebsstunden": zahl(request.form.get("betriebsstunden", "0")), "hebezeug": hebezeug, "antrieb": antrieb,
              "punkte": json.dumps(punkte, ensure_ascii=False), "ergebnis": ergebnis,
              "mangel_frist": request.form.get("mangel_frist", "").strip(),
              "naechste": request.form.get("naechste", "").strip()[:7],
@@ -2733,24 +2741,31 @@ def uvv_formular(id_=None):
         _uvv_nachweis(id_)
         meldung = "UVV-Prüfung gespeichert." + (f" {fehler} Foto(s) konnten nicht gelesen werden." if fehler else "")
         return redirect(_meldung_url(url_for("uvv_protokoll", id_=id_), "fehler" if fehler else "ok", meldung))
-    vorlage_name = u["vorlage"] if u else "bagger"
-    titel, abschnitte = uvv.vorlage(vorlage_name)
+    vorher = query("SELECT vorlage, hebezeug, antrieb FROM uvv_pruefungen WHERE fahrzeug_id=? AND id!=? ORDER BY datum DESC, id DESC LIMIT 1",
+                   (fz["id"], id_ or 0), one=True)
+    vorlage_name = request.args.get("vorlage", "")
+    if vorlage_name not in uvv.VORLAGEN:      # gewählt > gespeichert > wie bei der letzten Prüfung > passend zur Kategorie
+        vorlage_name = (u["vorlage"] if u else (vorher["vorlage"] if vorher else "")) or uvv.vorlage_fuer(fz["kategorie"], fz["fz_klasse"])
+    v = uvv.vorlage(vorlage_name)
     if u:
         werte = dict(u)
     else:
         letzte = query("SELECT pruefer FROM uvv_pruefungen ORDER BY id DESC LIMIT 1", one=True)
-        vorher = query("SELECT hebezeug FROM uvv_pruefungen WHERE fahrzeug_id=? ORDER BY datum DESC, id DESC LIMIT 1", (fz["id"],), one=True)
         werte = {"datum": date.today().isoformat(), "pruefer": letzte["pruefer"] if letzte else "",
                  "betriebsstunden": fz["km_stand"] or "", "hebezeug": vorher["hebezeug"] if vorher else 0, "punkte": "{}",
+                 "antrieb": vorher["antrieb"] if vorher else "",
                  "ergebnis": "", "mangel_frist": "", "naechste": _monat_plus(date.today().isoformat(), 12),
                  "bemerkung": "", "name_betreiber": "", "unterschrift_pruefer": "", "unterschrift_betreiber": ""}
+    if werte.get("antrieb") not in (v.get("antriebe") or []):
+        werte["antrieb"] = uvv.antrieb_fuer(vorlage_name, fz["kategorie"])
     fotos = {}
     for r in (query("SELECT * FROM uvv_fotos WHERE uvv_id=? ORDER BY id", (id_,)) if id_ else []):
         fotos.setdefault(r["punkt"], []).append(r)
     letzte_pruefung = query("SELECT datum FROM uvv_pruefungen WHERE fahrzeug_id=? AND id!=? ORDER BY datum DESC LIMIT 1",
                             (fz["id"], id_ or 0), one=True)
-    return render_template("uvv_form.html", u=werte, id=id_, fz=fz, abschnitte=abschnitte, vorlage_titel=titel,
-                           vorlage_name=vorlage_name, punkte=json.loads(werte["punkte"] or "{}"), fotos=fotos,
+    return render_template("uvv_form.html", u=werte, id=id_, fz=fz, abschnitte=v["abschnitte"], vorlage_titel=v["titel"],
+                           vorlage_name=vorlage_name, vorlage=v, vorlagen={k: x["titel"] for k, x in uvv.VORLAGEN.items()},
+                           antriebe=uvv.ANTRIEBE, vorschlag=uvv.vorlage_fuer(fz["kategorie"], fz["fz_klasse"]), punkte=json.loads(werte["punkte"] or "{}"), fotos=fotos,
                            status=uvv.STATUS, ergebnisse=uvv.ERGEBNISSE, letzte_pruefung=letzte_pruefung)
 
 
@@ -2773,12 +2788,14 @@ def uvv_protokoll(id_):
     fz = query("SELECT * FROM fahrzeuge WHERE id=?", (u["fahrzeug_id"],), one=True)
     k = query("SELECT * FROM kunden WHERE id=?", (fz["kunde_id"],), one=True) if fz and fz["kunde_id"] else None
     punkte = json.loads(u["punkte"] or "{}")
-    titel, abschnitte = uvv.vorlage(u["vorlage"])
+    v = uvv.vorlage(u["vorlage"])
+    abschnitte = [ab for ab in v["abschnitte"] if uvv.gilt(ab, u["hebezeug"], u["antrieb"])]
     fotos = query("SELECT * FROM uvv_fotos WHERE uvv_id=? ORDER BY id", (id_,))
-    texte = {key: text for ab in abschnitte for key, text, _h in ab["punkte"]}
-    return render_template("uvv_protokoll.html", u=u, fz=fz, k=k, punkte=punkte, abschnitte=abschnitte, vorlage_titel=titel,
-                           status=uvv.STATUS, ergebnisse=uvv.ERGEBNISSE, grundlage=uvv.GRUNDLAGE, fotos=fotos, texte=texte,
-                           z=uvv.zaehlen(punkte, u["vorlage"], u["hebezeug"]))
+    texte = {key: text for ab in v["abschnitte"] for key, text, _h in ab["punkte"]}
+    return render_template("uvv_protokoll.html", u=u, fz=fz, k=k, punkte=punkte, abschnitte=abschnitte, vorlage_titel=v["titel"], vorlage=v,
+                           antrieb_text=uvv.ANTRIEBE.get(u["antrieb"], ""),
+                           status=uvv.STATUS, ergebnisse=uvv.ERGEBNISSE, grundlage=v["grundlage"], fotos=fotos, texte=texte,
+                           z=uvv.zaehlen(punkte, u["vorlage"], u["hebezeug"], u["antrieb"]))
 
 
 @app.post("/uvv/<int:id_>/loeschen")
