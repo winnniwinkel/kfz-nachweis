@@ -214,6 +214,11 @@ def init_db():
     for spalte in ("modell_glb", "modell_usdz"):                              # 3D-Scan je Artikel (Dateinamen im Ordner modelle/)
         if spalte not in [r[1] for r in c.execute("PRAGMA table_info(artikel)")]:
             c.execute(f"ALTER TABLE artikel ADD COLUMN {spalte} TEXT DEFAULT ''")
+    for spalte in ("ext_id", "quelle"):                                       # Verknüpfung mit der Aufgaben-App
+        if spalte not in [r[1] for r in c.execute("PRAGMA table_info(auftraege)")]:
+            c.execute(f"ALTER TABLE auftraege ADD COLUMN {spalte} TEXT DEFAULT ''")
+    if "auftrag_id" not in [r[1] for r in c.execute("PRAGMA table_info(dokumente)")]:
+        c.execute("ALTER TABLE dokumente ADD COLUMN auftrag_id INTEGER")
     if "daten" not in [r[1] for r in c.execute("PRAGMA table_info(etiketten)")]:
         c.execute("ALTER TABLE etiketten ADD COLUMN daten TEXT DEFAULT ''")
     if "antrieb" not in [r[1] for r in c.execute("PRAGMA table_info(uvv_pruefungen)")]:      # UVV: Antriebsart (Verbrenner/Elektro/…)
@@ -714,7 +719,7 @@ def fahrzeug_loeschen(id_):
 # ----------------------------------------------------------------------
 SERVICE_EXTERN = "Service-Nachweis (extern)"
 DOK_ARTEN = ["Ersatzteilliste", "Bedienungsanleitung", "Wartungsplan / Serviceheft", "Schaltplan", "Prüfbericht",
-             "Rechnung / Beleg", SERVICE_EXTERN, "Sonstiges"]
+             "Rechnung / Beleg", SERVICE_EXTERN, "Anfrage", "Angebot", "Bestellung", "Lieferschein", "Sonstiges"]
 DOK_ENDUNGEN = {".pdf": "application/pdf", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
                 ".webp": "image/webp", ".gif": "image/gif", ".txt": "text/plain; charset=utf-8", ".csv": "text/csv; charset=utf-8",
                 ".doc": "application/msword", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -1707,7 +1712,8 @@ def auftrag_formular(id_=None):
             vorgabe.update(fahrzeug_id=kopie["fahrzeug_id"], kunde_id=kopie["kunde_id"], auftragsart=kopie["auftragsart"] or "",
                            titel=kopie["auftragsart"] or f"Arbeiten wie am {_datum_de(kopie['datum'])}")
             pos = [dict(p) for p in query("SELECT bezeichnung, menge, einzelpreis, artnummer FROM positionen WHERE nachweis_id=? ORDER BY pos", (kopie["id"],))]
-    return render_template("auftrag_form.html", a=a or vorgabe, id=id_, kopie=kopie,
+    dokus = query("SELECT id, art, titel, dateiname FROM dokumente WHERE auftrag_id=? ORDER BY id", (id_,)) if id_ else []
+    return render_template("auftrag_form.html", a=a or vorgabe, id=id_, kopie=kopie, dokus=dokus,
                            pos=pos, ls_offen=lieferscheine_offen(),
                            fahrzeuge=query("SELECT id, kennzeichen, marke, modell FROM fahrzeuge ORDER BY kennzeichen"),
                            kunden=query("SELECT id, firma FROM kunden ORDER BY firma"), auftragsarten=AUFTRAGSARTEN)
@@ -2823,6 +2829,76 @@ def uvv_foto(name):
     if not os.path.exists(pfad):
         abort(404)
     return send_file(pfad, mimetype="image/jpeg")
+
+
+
+# ----------------------------------------------------------------------
+#  Schnittstelle für die Aufgaben-App (Anmeldung wie /api/: Basic-Auth)
+# ----------------------------------------------------------------------
+@app.get("/api/fahrzeuge")
+def api_fahrzeuge():
+    rows = query("""SELECT f.id, f.fz_nr, f.kennzeichen, f.marke, f.modell, f.kategorie, k.firma AS kunde
+                    FROM fahrzeuge f LEFT JOIN kunden k ON k.id=f.kunde_id ORDER BY f.kennzeichen, f.marke""")
+    return jsonify([dict(r) for r in rows])
+
+
+@app.post("/api/auftrag-import")
+def api_auftrag_import():
+    """Legt einen Auftrag aus einer Aufgabe an bzw. aktualisiert ihn (gleiche ext_id). Status/Positionen bleiben unberührt."""
+    d = request.get_json(silent=True) or {}
+    ext = str(d.get("ext_id") or "").strip()[:64]
+    titel = str(d.get("titel") or "").strip()[:300]
+    if not ext or not titel:
+        return jsonify(fehler="ext_id und titel fehlen"), 400
+    fid = d.get("fahrzeug_id")
+    fid = int(fid) if str(fid or "").isdigit() and query("SELECT id FROM fahrzeuge WHERE id=?", (int(fid),), one=True) else None
+    kid = None
+    if fid:
+        f = query("SELECT kunde_id FROM fahrzeuge WHERE id=?", (fid,), one=True)
+        kid = f["kunde_id"] if f else None
+    faellig = str(d.get("faellig") or "")[:10]
+    if faellig and not re.fullmatch(r"\d{4}-\d\d-\d\d", faellig):
+        faellig = ""
+    daten = {"titel": titel, "notiz": str(d.get("notiz") or "")[:20000], "faellig": faellig,
+             "fahrzeug_id": fid, "kunde_id": kid, "quelle": q if re.match(r"https?://", q := str(d.get("quelle") or "")[:500]) else ""}
+    alt = query("SELECT id FROM auftraege WHERE ext_id=?", (ext,), one=True)
+    if alt:
+        speichern("auftraege", daten, alt["id"])
+        db().execute("UPDATE dokumente SET fahrzeug_id=? WHERE auftrag_id=?", (fid, alt["id"]))   # Fahrzeug geändert → Dateien mitnehmen
+        db().commit()
+        aid, neu = alt["id"], False
+    else:
+        daten.update(ext_id=ext, erstellt=date.today().isoformat(), status="offen",
+                     auftragsart=str(d.get("auftragsart") or "")[:100])
+        aid, neu = speichern("auftraege", daten), True
+    return jsonify(id=aid, neu=neu, url=url_for("auftrag_bearbeiten", id_=aid))
+
+
+@app.post("/api/auftrag/<int:aid>/dokument")
+def api_auftrag_dokument(aid):
+    a = query("SELECT id, fahrzeug_id FROM auftraege WHERE id=?", (aid,), one=True)
+    if not a:
+        return jsonify(fehler="Auftrag nicht gefunden"), 404
+    original = os.path.basename(request.args.get("name", "datei"))[:200] or "datei"
+    ende = os.path.splitext(original)[1].lower()
+    if ende not in DOK_ENDUNGEN:
+        return jsonify(fehler=f"Dateityp {ende or '(ohne Endung)'} nicht erlaubt"), 415
+    art = request.args.get("art", "")
+    art = art if art in DOK_ARTEN else ("Rechnung / Beleg" if art == "Rechnung" else "Sonstiges")
+    name = f"{secrets.token_hex(8)}{ende}"
+    pfad = os.path.join(_dok_ordner(), name)
+    with open(pfad, "wb") as fh:
+        while True:
+            stueck = request.stream.read(1 << 16)
+            if not stueck:
+                break
+            fh.write(stueck)
+    titel = request.args.get("titel", "").strip()[:300] or os.path.splitext(original)[0]
+    cur = db().execute("INSERT INTO dokumente (fahrzeug_id, art, titel, dateiname, datei, groesse, erstellt, auftrag_id) VALUES (?,?,?,?,?,?,?,?)",
+                       (a["fahrzeug_id"], art, titel, original, name, os.path.getsize(pfad),
+                        datetime.now().isoformat(timespec="seconds"), aid))
+    db().commit()
+    return jsonify(id=cur.lastrowid)
 
 
 init_db()

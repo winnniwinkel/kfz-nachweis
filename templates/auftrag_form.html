@@ -70,6 +70,10 @@
     <div id="ls_eingefuegt" class="hinweis" style="margin-top:6px"></div>
     <div class="hinweis">Die Teile werden als Positionen eingefügt (Preis = Einkaufspreis laut Lieferschein). Dem Lieferschein zugeordnet werden sie erst im Nachweis.</div>
   </fieldset>
+  {% if a['quelle'] or dokus %}<fieldset><legend>Aus der Aufgaben-App</legend>
+    {% if a['quelle'] %}<p><a href="{{ a['quelle'] }}" target="_blank" rel="noopener">📋 Aufgabe öffnen ↗</a></p>{% endif %}
+    {% if dokus %}<ul style="margin:4px 0;padding-left:18px">{% for d in dokus %}<li><a href="{{ url_for('dokument_ansehen', did=d['id']) }}" target="_blank">{{ d['titel'] }}</a> <span class="hinweis">({{ d['art'] }} · {{ d['dateiname'] }})</span></li>{% endfor %}</ul>{% endif %}
+  </fieldset>{% endif %}
   <fieldset><legend>Notiz</legend><textarea name="notiz" rows="4" placeholder="Details, Absprachen, Teile bestellt …">{{ a['notiz'] }}</textarea>
     <p class="hinweis">Die Notiz kommt beim Fortführen in die Bemerkung des Nachweises.</p></fieldset>
 </form>

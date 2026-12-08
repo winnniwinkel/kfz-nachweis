@@ -231,3 +231,13 @@ Kanalbaulaser, Anbaugerät, Fahrzeug (PKW/LKW/Bus, DGUV V70) und Anhänger/Tiefl
 Maschine gewählt (danach: wie bei der letzten Prüfung) und lässt sich oben in der Prüfung umstellen. Bei Geräten mit
 verschiedenen Antrieben wählst du den Antrieb (Verbrenner, Elektro, Akku, Druckluft, Hydraulik) – es erscheinen nur die passenden Punkte.
 Die Prüfpunkte und die Zuordnung Kategorie → Prüfliste (`KATEGORIEN`) stehen in `uvv.py` und lassen sich dort ergänzen (Schlüssel nicht umbenennen).
+
+## Verbindung zur Aufgaben-App
+
+Die Aufgaben-App (eigener Container) legt über diese Schnittstellen Aufträge an. **Bitte bei Änderungen erhalten**, sonst findet die Aufgaben-App keine Fahrzeuge mehr:
+
+- `GET /api/fahrzeuge` – Fahrzeugliste für die Auswahl in der Aufgabe
+- `POST /api/auftrag-import` – Auftrag anlegen/aktualisieren (JSON, Schlüssel `ext_id`)
+- `POST /api/auftrag/<id>/dokument?name=…&art=…` – Datei als Dokument am Auftrag ablegen
+
+Dazu gehören die Spalten `auftraege.ext_id`, `auftraege.quelle`, `dokumente.auftrag_id` und der Kasten „Aus der Aufgaben-App“ in `templates/auftrag_form.html`. Anmeldung per Basic-Auth (APP_USER/APP_PASSWORD).
