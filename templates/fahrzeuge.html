@@ -27,12 +27,12 @@
 <details class="gruppe" {{ 'open' if offen or kat == oeffne }}>
   <summary><strong>Kategorie : {{ kat }}</strong><span class="anz">({{ fz|length }})</span></summary>
   <table class="liste">
-    <thead><tr><th class="r" style="width:90px">Int. Fz.-Nr.</th><th>Marke</th><th>Kennzeichen</th><th>Modell</th><th>Fz.-Ident.-Nr.</th><th>EZ</th><th>HU</th></tr></thead>
+    <thead><tr><th class="r" style="width:90px">Int. Fz.-Nr.</th><th>Marke</th><th>Kennzeichen</th><th>Modell</th><th>Fz.-Ident.-Nr.</th><th>EZ</th><th>HU</th><th>Letzter KD</th></tr></thead>
     <tbody>
     {% for f in fz %}
       <tr class="zeile{{ ' fokus' if f['id'] == fokus }}" id="fz{{ f['id'] }}" onclick="location.href='{{ url_for('fahrzeug_bearbeiten', id_=f['id'], kat=kat or None, q=q or None, col=col if col != 'kennzeichen' else None, b=b if b != '*' else None) }}'">
         <td class="r">{{ f['fz_nr'] }}</td><td>{{ f['marke'] }}</td><td>{{ f['kennzeichen'] }}</td>
-        <td>{{ f['modell'] }}</td><td>{{ f['fin'] }}</td><td>{{ f['erstzulassung']|datum }}</td><td>{{ f['hu']|monat }}</td>
+        <td>{{ f['modell'] }}</td><td>{{ f['fin'] }}</td><td>{{ f['erstzulassung']|datum }}</td><td>{{ f['hu']|monat }}</td><td>{{ f['kundendienst']|datum }}</td>
       </tr>
     {% endfor %}
     </tbody>

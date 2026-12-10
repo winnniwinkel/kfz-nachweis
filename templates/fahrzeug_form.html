@@ -94,6 +94,13 @@
             <button type="button" class="btn" data-hu="24">+2 Jahre</button>
             <button type="button" class="btn" data-hu="12">+1 Jahr</button>
           </div></div>
+        <div class="c12" style="grid-column: span 12"><label for="kundendienst">Letzter Kundendienst</label>
+          <div class="zeile-inline">
+            <input type="date" id="kundendienst" name="kundendienst" value="{{ v('kundendienst') }}" style="max-width:170px">
+            <button type="button" class="btn" onclick="document.getElementById('kundendienst').value = new Date().toISOString().slice(0, 10)">Heute</button>
+            <button type="button" class="btn" onclick="document.getElementById('kundendienst').value = ''">Leeren</button>
+          </div>
+          <div class="hinweis">Wird automatisch gesetzt, wenn ein Nachweis mit Auftragsart „Kundendienst“ oder „Inspektion“ gespeichert wird oder ein externer Service erfasst wird.</div></div>
         <div class="c6"><label for="reifen1">Reifen 1</label><input type="text" id="reifen1" name="reifen1" value="{{ v('reifen1') }}"></div>
         <div class="c6"><label for="reifen2">Reifen 2</label><input type="text" id="reifen2" name="reifen2" value="{{ v('reifen2') }}"></div>
         <div class="c6"><label for="rdks">RDKS</label><select id="rdks" name="rdks">{{ optionen(rdks, 'rdks') }}</select></div>

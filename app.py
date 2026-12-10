@@ -55,7 +55,7 @@ MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August"
           "Oktober", "November", "Dezember"]
 
 FZ_FELDER = ["keine_hu", "fz_nr", "kennzeichen", "hsn", "tsn", "marke", "modell", "fz_klasse", "kategorie", "fin",
-             "erstzulassung", "hubraum", "ps", "kw", "tachostand", "km_stand", "hu", "reifen1",
+             "erstzulassung", "hubraum", "ps", "kw", "tachostand", "km_stand", "hu", "kundendienst", "reifen1",
              "reifen2", "rdks", "motorcode", "kraftstoff", "kat", "plakette", "emission",
              "getriebe", "notiz", "kunde_id"]
 KUNDEN_FELDER = ["typ", "anrede", "firma", "zusatz", "strasse", "land", "plz", "ort",
@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS fahrzeuge (
   kennzeichen TEXT DEFAULT '', hsn TEXT DEFAULT '', tsn TEXT DEFAULT '', marke TEXT DEFAULT '',
   modell TEXT DEFAULT '', fz_klasse TEXT DEFAULT '', kategorie TEXT DEFAULT '', fin TEXT DEFAULT '',
   erstzulassung TEXT DEFAULT '', hubraum INTEGER DEFAULT 0, ps INTEGER DEFAULT 0, kw INTEGER DEFAULT 0,
-  tachostand INTEGER DEFAULT 0, km_stand INTEGER DEFAULT 0, hu TEXT DEFAULT '',
+  tachostand INTEGER DEFAULT 0, km_stand INTEGER DEFAULT 0, hu TEXT DEFAULT '', kundendienst TEXT DEFAULT '',
   reifen1 TEXT DEFAULT '', reifen2 TEXT DEFAULT '', rdks TEXT DEFAULT '', motorcode TEXT DEFAULT '',
   kraftstoff TEXT DEFAULT '', kat TEXT DEFAULT '', plakette TEXT DEFAULT '', emission TEXT DEFAULT '',
   getriebe TEXT DEFAULT '', notiz TEXT DEFAULT '', kunde_id INTEGER
@@ -192,6 +192,8 @@ def init_db():
         c.execute("UPDATE fahrzeuge SET fz_nr=id")
     if "keine_hu" not in spalten:
         c.execute("ALTER TABLE fahrzeuge ADD COLUMN keine_hu INTEGER DEFAULT 0")
+    if "kundendienst" not in spalten:
+        c.execute("ALTER TABLE fahrzeuge ADD COLUMN kundendienst TEXT DEFAULT ''")
     if "rechnung_nr" not in [r[1] for r in c.execute("PRAGMA table_info(nachweise)")]:
         c.execute("ALTER TABLE nachweise ADD COLUMN rechnung_nr TEXT DEFAULT ''")
     if "naechste" not in [r[1] for r in c.execute("PRAGMA table_info(nachweise)")]:
@@ -1072,6 +1074,7 @@ def service_nachweis(id_):
         datum = request.form.get("datum", "").strip() or date.today().isoformat()
         firma = request.form.get("firma", "").strip()[:80]
         was = request.form.get("was", "").strip()[:120]
+        zaehlt = request.form.get("kundendienst") == "1"
         try:
             d = datetime.strptime(datum, "%Y-%m-%d")
         except ValueError:
@@ -1113,10 +1116,12 @@ def service_nachweis(id_):
                 ablegen(f.read(), original, ende)
         except Exception as e:
             return redirect(_meldung_url(url_for("service_nachweis", id_=id_), "fehler", f"Konnte nicht gespeichert werden: {e}"))
+        if gespeichert and zaehlt:
+            kundendienst_nachtragen(id_, d.strftime("%Y-%m-%d"))
         db().commit()
         if not gespeichert:
             return redirect(_meldung_url(url_for("service_nachweis", id_=id_), "fehler", "Dateityp nicht erlaubt."))
-        return redirect(_meldung_url(zurueck, "ok", "Service-Nachweis gespeichert."))
+        return redirect(_meldung_url(zurueck, "ok", "Service-Nachweis gespeichert." + (" Letzter Kundendienst aktualisiert." if zaehlt else "")))
     fruehere = query("SELECT id, titel, erstellt FROM dokumente WHERE fahrzeug_id=? AND art=? ORDER BY id DESC", (id_, SERVICE_EXTERN))
     return render_template("service_nachweis.html", fz=fz, fruehere=fruehere, heute=date.today().isoformat(), zurueck=zurueck)
 
@@ -1356,11 +1361,24 @@ def api_etikett_haken():
     return jsonify(haken_aus_positionen((request.get_json(silent=True) or {}).get("bez", [])))
 
 
+KUNDENDIENST_ARTEN = ("Kundendienst", "Inspektion")     # Nachweise dieser Auftragsart zählen als Kundendienst
+
+
+def kundendienst_nachtragen(fahrzeug_id, datum):
+    """„Letzter Kundendienst“ des Fahrzeugs auf das Datum setzen – nur wenn es neuer ist als der bisherige Eintrag."""
+    if fahrzeug_id and re.fullmatch(r"\d{4}-\d{2}-\d{2}", datum or ""):
+        db().execute("UPDATE fahrzeuge SET kundendienst=? WHERE id=? AND (kundendienst IS NULL OR kundendienst='' OR kundendienst<?)",
+                     (datum, fahrzeug_id, datum))
+
+
 def nachweis_formular(id_=None):
     if request.method == "POST":
         d = formdaten(NACHWEIS_FELDER, zahlenfelder=("km_stand", "naechste_nach", "klima_fuell"), idfelder=("fahrzeug_id", "kunde_id"))
         d["etikett_haken"] = haken_aus_formular()
         id_ = speichern("nachweise", d, id_)
+        if d.get("auftragsart") in KUNDENDIENST_ARTEN:
+            kundendienst_nachtragen(d.get("fahrzeug_id"), d.get("datum"))
+            db().commit()
         db().execute("DELETE FROM positionen WHERE nachweis_id=?", (id_,))
         bez = request.form.getlist("bez")
         arts = request.form.getlist("art")

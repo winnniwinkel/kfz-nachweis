@@ -241,3 +241,13 @@ Die Aufgaben-App (eigener Container) legt über diese Schnittstellen Aufträge a
 - `POST /api/auftrag/<id>/dokument?name=…&art=…` – Datei als Dokument am Auftrag ablegen
 
 Dazu gehören die Spalten `auftraege.ext_id`, `auftraege.quelle`, `dokumente.auftrag_id` und der Kasten „Aus der Aufgaben-App“ in `templates/auftrag_form.html`. Anmeldung per Basic-Auth (APP_USER/APP_PASSWORD).
+
+## Letzter Kundendienst
+
+Am Fahrzeug/an der Maschine gibt es unter „weitere Daten“ das Feld **Letzter Kundendienst** (Datum, mit Knöpfen „Heute“ / „Leeren“);
+in der Fahrzeugliste steht es als Spalte **Letzter KD**. Es wird automatisch gesetzt, wenn
+* ein Nachweis mit der Auftragsart **Kundendienst** oder **Inspektion** gespeichert wird (Datum des Nachweises), oder
+* ein **externer Service** erfasst wird (Haken „Zählt als Kundendienst“, standardmäßig an).
+
+Automatisch überschrieben wird nur, wenn das neue Datum **jünger** ist als der bisherige Eintrag; von Hand lässt sich das Feld immer ändern.
+Bestehende Datenbanken bekommen die neue Spalte beim Start von selbst.
