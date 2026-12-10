@@ -56,8 +56,9 @@ MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August"
 
 FZ_FELDER = ["keine_hu", "fz_nr", "kennzeichen", "hsn", "tsn", "marke", "modell", "fz_klasse", "kategorie", "fin",
              "erstzulassung", "hubraum", "ps", "kw", "tachostand", "km_stand", "hu", "kundendienst", "reifen1",
-             "reifen2", "rdks", "motorcode", "kraftstoff", "kat", "plakette", "emission",
-             "getriebe", "notiz", "kunde_id"]
+             "reifen2", "notiz", "kunde_id"]
+# RDKS, Motorcode, Kraftstoff, KAT, Plakette, Emissionsklasse, Getriebe werden nicht mehr im Formular gezeigt
+# (Spalten bleiben in der Datenbank, vorhandene Werte werden beim Speichern nicht angefasst).
 KUNDEN_FELDER = ["typ", "anrede", "firma", "zusatz", "strasse", "land", "plz", "ort",
                  "telefon", "mobil", "email", "notiz"]
 ARTIKEL_FELDER = ["artnummer", "bezeichnung", "bezeichnung2", "ean", "hersteller", "warengruppe",
