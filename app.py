@@ -1370,6 +1370,13 @@ def api_etikett_haken():
 KUNDENDIENST_ARTEN = ("Kundendienst", "Inspektion")     # Nachweise dieser Auftragsart zählen als Kundendienst
 
 
+def fahrzeuge_zur_auswahl(felder, behalten=None):
+    """Fahrzeuge für Auswahllisten (Auftrag/Nachweis): ohne Kategorien aus INAKTIV (Schrott/Verkauft) –
+    ausser dem bereits gewählten Fahrzeug, damit alte Einträge beim Bearbeiten nicht leer erscheinen."""
+    rows = query(f"SELECT id, {felder}, kategorie, fz_nr FROM fahrzeuge ORDER BY kategorie='', kategorie, fz_nr, kennzeichen")
+    return [r for r in rows if (r["kategorie"] or "").strip() not in INAKTIV or r["id"] == behalten]
+
+
 def kundendienst_nachtragen(fahrzeug_id, datum, stand=0, einheit="km"):
     """„Letzter Kundendienst“ (Datum und km-/Std.-Stand) des Fahrzeugs setzen – nur wenn das Datum neuer ist als der bisherige
     Eintrag (bei gleichem Datum wird nur ein fehlender Stand ergänzt)."""
@@ -1469,7 +1476,7 @@ def nachweis_formular(id_=None):
         ls_zugeordnet=query("""SELECT z.id, z.menge, p.bezeichnung, p.hersteller, l.nummer FROM lieferschein_zuordnung z
                                JOIN lieferschein_positionen p ON p.id=z.position_id JOIN lieferscheine l ON l.id=p.lieferschein_id
                                WHERE z.nachweis_id=? ORDER BY l.datum, p.pos""", (id_,)) if id_ else [],
-        fahrzeuge=query("SELECT id, kennzeichen, marke, modell, fz_klasse, kategorie, fz_nr FROM fahrzeuge ORDER BY kategorie='', kategorie, fz_nr, kennzeichen"),
+        fahrzeuge=fahrzeuge_zur_auswahl("kennzeichen, marke, modell, fz_klasse", (n["fahrzeug_id"] if n else vorgabe["fahrzeug_id"])),
         kunden=query("SELECT * FROM kunden ORDER BY firma"), auftragsarten=AUFTRAGSARTEN)
 
 
@@ -1747,7 +1754,7 @@ def auftrag_formular(id_=None):
     dokus = query("SELECT id, art, titel, dateiname FROM dokumente WHERE auftrag_id=? ORDER BY id", (id_,)) if id_ else []
     return render_template("auftrag_form.html", a=a or vorgabe, id=id_, kopie=kopie, dokus=dokus,
                            pos=pos, ls_offen=lieferscheine_offen(),
-                           fahrzeuge=query("SELECT id, kennzeichen, marke, modell, kategorie, fz_nr FROM fahrzeuge ORDER BY kategorie='', kategorie, fz_nr, kennzeichen"),
+                           fahrzeuge=fahrzeuge_zur_auswahl("kennzeichen, marke, modell", (a["fahrzeug_id"] if a else vorgabe["fahrzeug_id"])),
                            kunden=query("SELECT id, firma FROM kunden ORDER BY firma"), auftragsarten=AUFTRAGSARTEN)
 
 
