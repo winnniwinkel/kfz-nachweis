@@ -98,9 +98,12 @@
           <div class="zeile-inline">
             <input type="date" id="kundendienst" name="kundendienst" value="{{ v('kundendienst') }}" style="max-width:170px">
             <button type="button" class="btn" onclick="document.getElementById('kundendienst').value = new Date().toISOString().slice(0, 10)">Heute</button>
-            <button type="button" class="btn" onclick="document.getElementById('kundendienst').value = ''">Leeren</button>
+            <button type="button" class="btn" onclick="document.getElementById('kundendienst').value = ''; document.getElementById('kundendienst_stand').value = 0">Leeren</button>
+            <span style="margin-left:14px">bei</span>
+            <input class="zahl" type="number" min="0" id="kundendienst_stand" name="kundendienst_stand" value="{{ v('kundendienst_stand', 0) }}" style="width:120px">
+            <select name="kundendienst_einheit" style="width:70px"><option value="km" {{ 'selected' if v('kundendienst_einheit') != 'h' }}>km</option><option value="h" {{ 'selected' if v('kundendienst_einheit') == 'h' }}>Std.</option></select>
           </div>
-          <div class="hinweis">Wird automatisch gesetzt, wenn ein Nachweis mit Auftragsart „Kundendienst“ oder „Inspektion“ gespeichert wird oder ein externer Service erfasst wird.</div></div>
+          <div class="hinweis">Wird automatisch gesetzt, wenn ein Nachweis mit Auftragsart „Kundendienst“ oder „Inspektion“ gespeichert wird oder ein externer Service erfasst wird (mit dem km-/Std.-Stand aus dem Nachweis).</div></div>
         <div class="c6"><label for="reifen1">Reifen 1</label><input type="text" id="reifen1" name="reifen1" value="{{ v('reifen1') }}"></div>
         <div class="c6"><label for="reifen2">Reifen 2</label><input type="text" id="reifen2" name="reifen2" value="{{ v('reifen2') }}"></div>
       </div>

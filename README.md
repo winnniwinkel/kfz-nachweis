@@ -251,3 +251,7 @@ in der Fahrzeugliste steht es als Spalte **Letzter KD**. Es wird automatisch ges
 
 Automatisch überschrieben wird nur, wenn das neue Datum **jünger** ist als der bisherige Eintrag; von Hand lässt sich das Feld immer ändern.
 Bestehende Datenbanken bekommen die neue Spalte beim Start von selbst.
+
+
+### Letzter Kundendienst mit Stand
+Zum Datum wird auch der km-/Std.-Stand gespeichert (Fahrzeugmaske, Liste „Letzter KD“). Er kommt automatisch aus dem Nachweis (Stand + Einheit) bzw. aus dem Feld „Stand beim Service“ beim externen Service-Nachweis und lässt sich in der Fahrzeugmaske von Hand ändern.

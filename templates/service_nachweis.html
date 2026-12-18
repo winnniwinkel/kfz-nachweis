@@ -10,9 +10,12 @@
     <div class="raster">
       <div class="c3"><label for="datum">Datum des Service</label>
         <input type="date" id="datum" name="datum" value="{{ heute }}" required></div>
-      <div class="c4"><label for="firma">Durchgeführt von (Firma)</label>
+      <div class="c3"><label for="stand">Stand beim Service (km / Std.)</label>
+        <div class="zeile-inline"><input class="zahl" type="number" min="0" id="stand" name="stand" placeholder="optional" style="flex:1; min-width:110px">
+        <select name="stand_einheit" style="width:70px"><option value="km">km</option><option value="h">Std.</option></select></div></div>
+      <div class="c3"><label for="firma">Durchgeführt von (Firma)</label>
         <input type="text" id="firma" name="firma" placeholder="z. B. Hatz-Service Müller"></div>
-      <div class="c5"><label for="was">Was wurde gemacht? (optional)</label>
+      <div class="c3"><label for="was">Was wurde gemacht? (optional)</label>
         <input type="text" id="was" name="was" placeholder="z. B. Inspektion, Hydraulikschlauch getauscht"></div>
     </div>
     <label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" name="kundendienst" value="1" checked>

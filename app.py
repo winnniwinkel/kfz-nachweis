@@ -55,7 +55,7 @@ MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August"
           "Oktober", "November", "Dezember"]
 
 FZ_FELDER = ["keine_hu", "fz_nr", "kennzeichen", "hsn", "tsn", "marke", "modell", "fz_klasse", "kategorie", "fin",
-             "erstzulassung", "hubraum", "ps", "kw", "tachostand", "km_stand", "hu", "kundendienst", "reifen1",
+             "erstzulassung", "hubraum", "ps", "kw", "tachostand", "km_stand", "hu", "kundendienst", "kundendienst_stand", "kundendienst_einheit", "reifen1",
              "reifen2", "notiz", "kunde_id"]
 # RDKS, Motorcode, Kraftstoff, KAT, Plakette, Emissionsklasse, Getriebe werden nicht mehr im Formular gezeigt
 # (Spalten bleiben in der Datenbank, vorhandene Werte werden beim Speichern nicht angefasst).
@@ -79,7 +79,7 @@ CREATE TABLE IF NOT EXISTS fahrzeuge (
   kennzeichen TEXT DEFAULT '', hsn TEXT DEFAULT '', tsn TEXT DEFAULT '', marke TEXT DEFAULT '',
   modell TEXT DEFAULT '', fz_klasse TEXT DEFAULT '', kategorie TEXT DEFAULT '', fin TEXT DEFAULT '',
   erstzulassung TEXT DEFAULT '', hubraum INTEGER DEFAULT 0, ps INTEGER DEFAULT 0, kw INTEGER DEFAULT 0,
-  tachostand INTEGER DEFAULT 0, km_stand INTEGER DEFAULT 0, hu TEXT DEFAULT '', kundendienst TEXT DEFAULT '',
+  tachostand INTEGER DEFAULT 0, km_stand INTEGER DEFAULT 0, hu TEXT DEFAULT '', kundendienst TEXT DEFAULT '', kundendienst_stand INTEGER DEFAULT 0, kundendienst_einheit TEXT DEFAULT 'km',
   reifen1 TEXT DEFAULT '', reifen2 TEXT DEFAULT '', rdks TEXT DEFAULT '', motorcode TEXT DEFAULT '',
   kraftstoff TEXT DEFAULT '', kat TEXT DEFAULT '', plakette TEXT DEFAULT '', emission TEXT DEFAULT '',
   getriebe TEXT DEFAULT '', notiz TEXT DEFAULT '', kunde_id INTEGER
@@ -195,6 +195,10 @@ def init_db():
         c.execute("ALTER TABLE fahrzeuge ADD COLUMN keine_hu INTEGER DEFAULT 0")
     if "kundendienst" not in spalten:
         c.execute("ALTER TABLE fahrzeuge ADD COLUMN kundendienst TEXT DEFAULT ''")
+    if "kundendienst_stand" not in spalten:
+        c.execute("ALTER TABLE fahrzeuge ADD COLUMN kundendienst_stand INTEGER DEFAULT 0")
+    if "kundendienst_einheit" not in spalten:
+        c.execute("ALTER TABLE fahrzeuge ADD COLUMN kundendienst_einheit TEXT DEFAULT 'km'")
     if "rechnung_nr" not in [r[1] for r in c.execute("PRAGMA table_info(nachweise)")]:
         c.execute("ALTER TABLE nachweise ADD COLUMN rechnung_nr TEXT DEFAULT ''")
     if "naechste" not in [r[1] for r in c.execute("PRAGMA table_info(nachweise)")]:
@@ -642,7 +646,7 @@ def fz_formular(id_=None):
     if id_:
         g.letztes_fz = id_            # „Zuletzt bearbeitetes Fahrzeug“ für den Rückweg (z. B. nach dem Lieferschein-Import)
     if request.method == "POST":
-        d = formdaten(FZ_FELDER, zahlenfelder=("keine_hu", "fz_nr", "hubraum", "ps", "kw", "tachostand", "km_stand"),
+        d = formdaten(FZ_FELDER, zahlenfelder=("keine_hu", "fz_nr", "hubraum", "ps", "kw", "tachostand", "km_stand", "kundendienst_stand"),
                       idfelder=("kunde_id",))
         d["kennzeichen"] = d["kennzeichen"].upper()
         d["fin"] = d["fin"].upper()
@@ -1076,6 +1080,7 @@ def service_nachweis(id_):
         firma = request.form.get("firma", "").strip()[:80]
         was = request.form.get("was", "").strip()[:120]
         zaehlt = request.form.get("kundendienst") == "1"
+        stand = request.form.get("stand", type=int) or 0
         try:
             d = datetime.strptime(datum, "%Y-%m-%d")
         except ValueError:
@@ -1118,7 +1123,7 @@ def service_nachweis(id_):
         except Exception as e:
             return redirect(_meldung_url(url_for("service_nachweis", id_=id_), "fehler", f"Konnte nicht gespeichert werden: {e}"))
         if gespeichert and zaehlt:
-            kundendienst_nachtragen(id_, d.strftime("%Y-%m-%d"))
+            kundendienst_nachtragen(id_, d.strftime("%Y-%m-%d"), stand, request.form.get("stand_einheit"))
         db().commit()
         if not gespeichert:
             return redirect(_meldung_url(url_for("service_nachweis", id_=id_), "fehler", "Dateityp nicht erlaubt."))
@@ -1365,11 +1370,19 @@ def api_etikett_haken():
 KUNDENDIENST_ARTEN = ("Kundendienst", "Inspektion")     # Nachweise dieser Auftragsart zählen als Kundendienst
 
 
-def kundendienst_nachtragen(fahrzeug_id, datum):
-    """„Letzter Kundendienst“ des Fahrzeugs auf das Datum setzen – nur wenn es neuer ist als der bisherige Eintrag."""
+def kundendienst_nachtragen(fahrzeug_id, datum, stand=0, einheit="km"):
+    """„Letzter Kundendienst“ (Datum und km-/Std.-Stand) des Fahrzeugs setzen – nur wenn das Datum neuer ist als der bisherige
+    Eintrag (bei gleichem Datum wird nur ein fehlender Stand ergänzt)."""
     if fahrzeug_id and re.fullmatch(r"\d{4}-\d{2}-\d{2}", datum or ""):
-        db().execute("UPDATE fahrzeuge SET kundendienst=? WHERE id=? AND (kundendienst IS NULL OR kundendienst='' OR kundendienst<?)",
-                     (datum, fahrzeug_id, datum))
+        stand = int(stand or 0)
+        einheit = "h" if einheit == "h" else "km"
+        db().execute("UPDATE fahrzeuge SET kundendienst=?, kundendienst_stand=?, kundendienst_einheit=? "
+                     "WHERE id=? AND (kundendienst IS NULL OR kundendienst='' OR kundendienst<?)",
+                     (datum, stand, einheit, fahrzeug_id, datum))
+        if stand:
+            db().execute("UPDATE fahrzeuge SET kundendienst_stand=?, kundendienst_einheit=? "
+                         "WHERE id=? AND kundendienst=? AND (kundendienst_stand IS NULL OR kundendienst_stand=0)",
+                         (stand, einheit, fahrzeug_id, datum))
 
 
 def nachweis_formular(id_=None):
@@ -1378,7 +1391,7 @@ def nachweis_formular(id_=None):
         d["etikett_haken"] = haken_aus_formular()
         id_ = speichern("nachweise", d, id_)
         if d.get("auftragsart") in KUNDENDIENST_ARTEN:
-            kundendienst_nachtragen(d.get("fahrzeug_id"), d.get("datum"))
+            kundendienst_nachtragen(d.get("fahrzeug_id"), d.get("datum"), d.get("km_stand"), d.get("stand_einheit"))
             db().commit()
         db().execute("DELETE FROM positionen WHERE nachweis_id=?", (id_,))
         bez = request.form.getlist("bez")
