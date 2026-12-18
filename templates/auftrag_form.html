@@ -25,7 +25,9 @@
       <div class="c6"><label for="fahrzeug_id">Fahrzeug</label>
         <select id="fahrzeug_id" name="fahrzeug_id">
           <option value="">– noch keins –</option>
-          {% for f in fahrzeuge %}<option value="{{ f['id'] }}" {{ 'selected' if a['fahrzeug_id'] == f['id'] }}>{{ f['kennzeichen'] or '(ohne Kennzeichen)' }} – {{ f['marke'] }} {{ f['modell'] }}</option>{% endfor %}
+          {% for kat, liste in fahrzeuge|groupby('kategorie') %}<optgroup label="{{ kat or 'ohne Kategorie' }}">
+          {% for f in liste %}<option value="{{ f['id'] }}" {{ 'selected' if a['fahrzeug_id'] == f['id'] }}>{% if f['fz_nr'] %}{{ f['fz_nr'] }} · {% endif %}{{ f['kennzeichen'] or '(ohne Kennzeichen)' }} – {{ f['marke'] }} {{ f['modell'] }}</option>{% endfor %}
+          </optgroup>{% endfor %}
         </select></div>
       <div class="c3"><label for="kunde_id">Kunde</label>
         <select id="kunde_id" name="kunde_id">

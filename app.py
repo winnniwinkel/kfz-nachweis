@@ -1469,7 +1469,7 @@ def nachweis_formular(id_=None):
         ls_zugeordnet=query("""SELECT z.id, z.menge, p.bezeichnung, p.hersteller, l.nummer FROM lieferschein_zuordnung z
                                JOIN lieferschein_positionen p ON p.id=z.position_id JOIN lieferscheine l ON l.id=p.lieferschein_id
                                WHERE z.nachweis_id=? ORDER BY l.datum, p.pos""", (id_,)) if id_ else [],
-        fahrzeuge=query("SELECT id, kennzeichen, marke, modell, fz_klasse FROM fahrzeuge ORDER BY kennzeichen"),
+        fahrzeuge=query("SELECT id, kennzeichen, marke, modell, fz_klasse, kategorie, fz_nr FROM fahrzeuge ORDER BY kategorie='', kategorie, fz_nr, kennzeichen"),
         kunden=query("SELECT * FROM kunden ORDER BY firma"), auftragsarten=AUFTRAGSARTEN)
 
 
@@ -1747,7 +1747,7 @@ def auftrag_formular(id_=None):
     dokus = query("SELECT id, art, titel, dateiname FROM dokumente WHERE auftrag_id=? ORDER BY id", (id_,)) if id_ else []
     return render_template("auftrag_form.html", a=a or vorgabe, id=id_, kopie=kopie, dokus=dokus,
                            pos=pos, ls_offen=lieferscheine_offen(),
-                           fahrzeuge=query("SELECT id, kennzeichen, marke, modell FROM fahrzeuge ORDER BY kennzeichen"),
+                           fahrzeuge=query("SELECT id, kennzeichen, marke, modell, kategorie, fz_nr FROM fahrzeuge ORDER BY kategorie='', kategorie, fz_nr, kennzeichen"),
                            kunden=query("SELECT id, firma FROM kunden ORDER BY firma"), auftragsarten=AUFTRAGSARTEN)
 
 
