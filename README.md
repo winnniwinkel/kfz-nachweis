@@ -242,6 +242,12 @@ Die Aufgaben-App (eigener Container) legt über diese Schnittstellen Aufträge a
 
 Dazu gehören die Spalten `auftraege.ext_id`, `auftraege.quelle`, `dokumente.auftrag_id` und der Kasten „Aus der Aufgaben-App“ in `templates/auftrag_form.html`. Anmeldung per Basic-Auth (APP_USER/APP_PASSWORD).
 
+### Aufträge → Aufgaben-App (Gegenrichtung)
+
+Wird hier ein Auftrag angelegt oder geändert (oder erledigt/wieder geöffnet), meldet KFZ-Nachweis ihn an die Aufgaben-App (`POST <AUFGABEN_URL>/api/kfz/eingang`, Header `X-Token`).
+Dort entsteht/aktualisiert sich eine Aufgabe (Titel, Fälligkeit, Fahrzeug, Notiz mit Positionen). Nötig: `AUFGABEN_URL` und `AUFGABEN_TOKEN` in der `.env`; in der Aufgaben-App derselbe Wert als `KFZ_TOKEN`.
+Ist die Aufgaben-App gerade aus, wird es automatisch nachgeholt. Aufträge, die selbst aus der Aufgaben-App stammen (`ext_id` beginnt mit `aufgabe-`), werden nicht zurückgemeldet. **Bitte bei Änderungen erhalten.**
+
 ## Letzter Kundendienst
 
 Am Fahrzeug/an der Maschine gibt es unter „weitere Daten“ das Feld **Letzter Kundendienst** (Datum, mit Knöpfen „Heute“ / „Leeren“);

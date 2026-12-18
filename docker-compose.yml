@@ -24,6 +24,9 @@ services:
       # Passwortschutz (Benutzername/Passwort beim Öffnen im Browser): NICHT hier eintragen, sondern in der Datei
       # ".env" neben dieser Datei – sie wird von Updates nicht überschrieben (Vorlage: .env.beispiel).
       # Paperless-ngx: Adresse und Token stehen ebenfalls in der .env (Lieferschein-Scans werden automatisch abgelegt)
+      # Aufgaben-App: Aufträge, die hier angelegt werden, erscheinen dort als Aufgabe (AUFGABEN_URL z. B. http://NAS-IP:8090, Schlüssel in der .env)
+      AUFGABEN_URL: ${AUFGABEN_URL:-}
+      AUFGABEN_TOKEN: ${AUFGABEN_TOKEN:-}
       PAPERLESS_URL: ${PAPERLESS_URL:-}
       PAPERLESS_TOKEN: ${PAPERLESS_TOKEN:-}
       # KI-Fallback für unbekannte Lieferschein-Formate (optional, Schlüssel in der .env)

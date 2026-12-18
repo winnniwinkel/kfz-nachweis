@@ -221,6 +221,8 @@ def init_db():
     for spalte in ("modell_glb", "modell_usdz"):                              # 3D-Scan je Artikel (Dateinamen im Ordner modelle/)
         if spalte not in [r[1] for r in c.execute("PRAGMA table_info(artikel)")]:
             c.execute(f"ALTER TABLE artikel ADD COLUMN {spalte} TEXT DEFAULT ''")
+    if "aufg_offen" not in [r[1] for r in c.execute("PRAGMA table_info(auftraege)")]:   # 1 = muss noch an die Aufgaben-App gemeldet werden
+        c.execute("ALTER TABLE auftraege ADD COLUMN aufg_offen INTEGER DEFAULT 0")
     for spalte in ("ext_id", "quelle"):                                       # Verknüpfung mit der Aufgaben-App
         if spalte not in [r[1] for r in c.execute("PRAGMA table_info(auftraege)")]:
             c.execute(f"ALTER TABLE auftraege ADD COLUMN {spalte} TEXT DEFAULT ''")
@@ -1424,6 +1426,7 @@ def nachweis_formular(id_=None):
                              (int(pid), id_, menge))
         if request.form.get("auftrag_id", "").isdigit():      # aus einem Auftrag fortgeführt → Auftrag ist erledigt
             db().execute("UPDATE auftraege SET status='erledigt', nachweis_id=? WHERE id=?", (id_, int(request.form["auftrag_id"])))
+            aufgabe_merken(int(request.form["auftrag_id"]))
         db().commit()
         # Kilometerstand am Fahrzeug nachführen, wenn höher
         if d["fahrzeug_id"] and d["km_stand"]:
@@ -1734,7 +1737,9 @@ def auftrag_formular(id_=None):
                 db().execute("INSERT INTO auftrag_positionen (auftrag_id, pos, bezeichnung, menge, einzelpreis, artnummer) VALUES (?,?,?,?,?,?)",
                              (id_, i + 1, b.strip() or art, kommazahl(mengen[i], 1) if i < len(mengen) else 1,
                               kommazahl(preise[i]) if i < len(preise) else 0, art))
+        aufgabe_merken(id_)
         db().commit()
+        aufgaben_anstossen()
         if request.form.get("weiter") == "nachweis":
             return redirect(url_for("nachweis_neu", auftrag=id_))
         return redirect(url_for("auftraege"))
@@ -1768,6 +1773,74 @@ def auftrag_bearbeiten(id_):
     return auftrag_formular(id_)
 
 
+# ----------------------------------------------------------------------
+#  Aufträge an die Aufgaben-App melden (AUFGABEN_URL + AUFGABEN_TOKEN in der .env; Gegenstück: KFZ_TOKEN dort)
+# ----------------------------------------------------------------------
+AUFGABEN_URL = os.environ.get("AUFGABEN_URL", "").strip().rstrip("/")
+AUFGABEN_TOKEN = os.environ.get("AUFGABEN_TOKEN", "").strip()
+_aufg_wecker = threading.Event()
+
+
+def aufgabe_merken(auftrag_id):
+    """Auftrag zum Melden vormerken (nicht für Aufträge, die selbst aus der Aufgaben-App kommen)."""
+    if AUFGABEN_URL and AUFGABEN_TOKEN:
+        db().execute("UPDATE auftraege SET aufg_offen=1 WHERE id=? AND COALESCE(ext_id,'') NOT LIKE 'aufgabe-%'", (auftrag_id,))
+
+
+def aufgaben_anstossen():
+    _aufg_wecker.set()
+
+
+def _aufgabe_senden(c, a):
+    import urllib.request
+    f = c.execute("SELECT f.id, f.kennzeichen, f.fz_nr, f.marke, f.modell, k.firma FROM fahrzeuge f "
+                  "LEFT JOIN kunden k ON k.id=f.kunde_id WHERE f.id=?", (a["fahrzeug_id"],)).fetchone() if a["fahrzeug_id"] else None
+    teile = []
+    if a["auftragsart"]:
+        teile.append(f"Auftragsart: {a['auftragsart']}")
+    pos = c.execute("SELECT bezeichnung, menge FROM auftrag_positionen WHERE auftrag_id=? ORDER BY pos", (a["id"],)).fetchall()
+    if pos:
+        teile.append("Positionen:\n" + "\n".join(f"- {p['menge']:g} × {p['bezeichnung']}" for p in pos))
+    if a["notiz"]:
+        teile.append(a["notiz"])
+    daten = {"ext_id": f"kfz-auftrag-{a['id']}", "titel": a["titel"] or a["auftragsart"] or f"Auftrag {a['id']}",
+             "notiz": "\n\n".join(teile), "faellig": a["faellig"] or "", "status": a["status"], "auftrag": a["id"],
+             "url": f"/auftrag/{a['id']}"}
+    if f:
+        kurz = f["kennzeichen"] or f"Nr. {f['fz_nr'] or f['id']} {f['marke'] or ''}".strip()
+        daten["fz"] = {"id": f["id"], "short": kurz,
+                       "text": kurz + " – " + " ".join(x for x in (f["marke"], f["modell"]) if x) + (f" ({f['firma']})" if f["firma"] else "")}
+    req = urllib.request.Request(AUFGABEN_URL + "/api/kfz/eingang", data=json.dumps(daten).encode("utf-8"), method="POST",
+                                 headers={"Content-Type": "application/json", "X-Token": AUFGABEN_TOKEN})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return 200 <= r.status < 300
+
+
+def _aufgaben_hintergrund():
+    """Meldet vorgemerkte Aufträge an die Aufgaben-App; klappt es nicht (App aus), wird es nach kurzer Zeit erneut versucht."""
+    while True:
+        _aufg_wecker.wait(timeout=60)
+        _aufg_wecker.clear()
+        if not (AUFGABEN_URL and AUFGABEN_TOKEN):
+            continue
+        try:
+            c = sqlite3.connect(DB)
+            c.row_factory = sqlite3.Row
+            try:
+                for a in c.execute("SELECT * FROM auftraege WHERE aufg_offen=1 ORDER BY id").fetchall():
+                    try:
+                        if _aufgabe_senden(c, a):
+                            c.execute("UPDATE auftraege SET aufg_offen=0 WHERE id=? AND "
+                                      "(SELECT status FROM auftraege WHERE id=?)=?", (a["id"], a["id"], a["status"]))
+                            c.commit()
+                    except Exception:
+                        break      # Aufgaben-App nicht erreichbar: später erneut
+            finally:
+                c.close()
+        except Exception:
+            pass
+
+
 @app.post("/auftrag/<int:id_>/loeschen")
 def auftrag_loeschen(id_):
     db().execute("DELETE FROM auftrag_positionen WHERE auftrag_id=?", (id_,))
@@ -1781,7 +1854,9 @@ def auftrag_status(id_):
     """Ohne Nachweis als erledigt markieren bzw. wieder öffnen."""
     neu = "offen" if request.form.get("status") == "offen" else "erledigt"
     db().execute("UPDATE auftraege SET status=? WHERE id=?", (neu, id_))
+    aufgabe_merken(id_)
     db().commit()
+    aufgaben_anstossen()
     return redirect(url_for("auftraege"))
 
 
@@ -2943,6 +3018,7 @@ def api_auftrag_dokument(aid):
 init_db()
 if os.environ.get("ETIKETT_WORKER", "1") == "1":
     threading.Thread(target=_druck_hintergrund, daemon=True).start()
+    threading.Thread(target=_aufgaben_hintergrund, daemon=True).start()
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 8080)), debug=False)
